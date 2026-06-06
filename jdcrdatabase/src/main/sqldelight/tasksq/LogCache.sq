@@ -1,0 +1,26 @@
+CREATE TABLE log_cache (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    log_tag TEXT,
+    message TEXT NOT NULL,
+    level INTEGER NOT NULL,
+    timestamp INTEGER NOT NULL,
+    throwable TEXT,
+    prefix TEXT,
+    feature TEXT,
+    suffix TEXT,
+    version_code INTEGER NOT NULL,
+    version_name TEXT NOT NULL,
+    extension TEXT ,
+    extension2 TEXT
+);
+
+insertLog:
+INSERT INTO log_cache(log_tag, message, level, timestamp, throwable, prefix, feature, suffix, version_code, version_name, extension, extension2)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAll:
+SELECT * FROM log_cache;
+
+selectByFeature:
+SELECT * FROM log_cache
+WHERE feature = ?;
