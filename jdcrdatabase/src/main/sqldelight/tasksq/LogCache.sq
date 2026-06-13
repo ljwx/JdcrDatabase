@@ -1,26 +1,99 @@
 CREATE TABLE log_cache (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    log_tag TEXT,
+    log_tag TEXT NOT NULL,
     message TEXT NOT NULL,
     level INTEGER NOT NULL,
     timestamp INTEGER NOT NULL,
     throwable TEXT,
-    prefix TEXT,
-    feature TEXT,
-    suffix TEXT,
+    prefix TEXT NOT NULL DEFAULT '',
+    feature TEXT NOT NULL DEFAULT '',
+    suffix TEXT NOT NULL DEFAULT '',
     version_code INTEGER NOT NULL,
     version_name TEXT NOT NULL,
-    extension TEXT ,
-    extension2 TEXT
+    extra_data TEXT
 );
 
-insertLog:
-INSERT INTO log_cache(log_tag, message, level, timestamp, throwable, prefix, feature, suffix, version_code, version_name, extension, extension2)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+-- 关键步骤：组合索引遵循“过滤列在前 + 排序列在后”原则，避免 filesort
+CREATE INDEX log_cache_feature_time_idx ON log_cache(feature, timestamp DESC);
+CREATE INDEX log_cache_prefix_time_idx ON log_cache(prefix, timestamp DESC);
+CREATE INDEX log_cache_level_time_idx ON log_cache(level, timestamp DESC);
+CREATE INDEX log_cache_timestamp_idx ON log_cache(timestamp DESC);
+CREATE INDEX log_cache_tag_time_idx ON log_cache(log_tag, timestamp DESC);
 
-selectAll:
-SELECT * FROM log_cache;
+insertLog:
+-- 单条日志写入，建议业务层用事务包裹批量写
+INSERT INTO log_cache(
+    log_tag,
+    message,
+    level,
+    timestamp,
+    throwable,
+    prefix,
+    feature,
+    suffix,
+    version_code,
+    version_name,
+    extra_data
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectLogs:
+-- 全量分页查询，按时间倒序（最新日志优先）
+SELECT * FROM log_cache
+ORDER BY timestamp DESC
+LIMIT :limit OFFSET :offset;
 
 selectByFeature:
+-- 按功能模块筛选（例如 camera / net / db）
 SELECT * FROM log_cache
-WHERE feature = ?;
+WHERE feature = :feature
+ORDER BY timestamp DESC
+LIMIT :limit OFFSET :offset;
+
+selectByPrefix:
+-- 按日志前缀筛选（例如 ct / home / pay）
+SELECT * FROM log_cache
+WHERE prefix = :prefix
+ORDER BY timestamp DESC
+LIMIT :limit OFFSET :offset;
+
+selectByLevel:
+-- 查询某级别及以上日志，常用于问题排查（如 >= error）
+SELECT * FROM log_cache
+WHERE level >= :level
+ORDER BY timestamp DESC
+LIMIT :limit OFFSET :offset;
+
+selectByTimeRange:
+-- 按时间范围读取日志（闭区间）
+SELECT * FROM log_cache
+WHERE timestamp >= :startTs AND timestamp <= :endTs
+ORDER BY timestamp DESC;
+
+selectByTagAndTimeRange:
+-- 按完整 tag + 时间范围读取日志
+SELECT * FROM log_cache
+WHERE log_tag = :tag AND timestamp >= :startTs AND timestamp <= :endTs
+ORDER BY timestamp DESC;
+
+selectByFeatureAndTimeRange:
+-- 按 feature + 时间范围读取日志
+SELECT * FROM log_cache
+WHERE feature = :feature AND timestamp >= :startTs AND timestamp <= :endTs
+ORDER BY timestamp DESC;
+
+deleteOldLogs:
+DELETE FROM log_cache
+WHERE timestamp < :timestamp;
+
+-- 关键步骤：限制表最大记录数，防止日志无限增长导致存储溢出
+deleteLogsOverLimit:
+DELETE FROM log_cache
+WHERE id NOT IN (
+    SELECT id FROM log_cache
+    ORDER BY timestamp DESC
+    LIMIT :limit
+);
+
+clearAll:
+DELETE FROM log_cache;

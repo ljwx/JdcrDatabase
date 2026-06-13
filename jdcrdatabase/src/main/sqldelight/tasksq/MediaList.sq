@@ -1,55 +1,226 @@
 CREATE TABLE media_list (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT NOT NULL,
     file_name TEXT NOT NULL,
     file_path TEXT NOT NULL,
     file_size INTEGER NOT NULL,
     file_suffix TEXT NOT NULL,
-    mime_type TEXT NOT NULL,
-    uuid TEXT NOT NULL,
+    mimetype TEXT NOT NULL,
+    media_type TEXT NOT NULL DEFAULT '',
+    source_from TEXT NOT NULL DEFAULT '',
+    media_level INTEGER NOT NULL DEFAULT 0,
+    actor TEXT,
+    publish_date TEXT,
+    product_company TEXT,
     title TEXT,
     description TEXT,
-    cover_url TEXT,
-    duration INTEGER,
-    create_time TEXT,
-    category TEXT,
-    tags TEXT,
+    cover_path TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    create_time INTEGER NOT NULL,
+    update_time INTEGER NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    category_child TEXT NOT NULL DEFAULT '',
+    tag_root TEXT NOT NULL DEFAULT '',
+    tag_main TEXT NOT NULL DEFAULT '',
+    tag_sub TEXT NOT NULL DEFAULT '',
     author TEXT,
-    status TEXT,
-    play_count INTEGER DEFAULT 0,
-    like_count INTEGER DEFAULT 0,
-    collect_count INTEGER DEFAULT 0,
-    weight INTEGER DEFAULT 0
+    status INTEGER NOT NULL DEFAULT 0, -- 0:正常 1:不可用/删除
+    play_count INTEGER NOT NULL DEFAULT 0,
+    like_count INTEGER NOT NULL DEFAULT 0,
+    collect_count INTEGER NOT NULL DEFAULT 0,
+    play_weight INTEGER NOT NULL DEFAULT 0
 );
 
-insertMedia:
-INSERT INTO media_list(file_name, file_path, file_size, file_suffix, mime_type, uuid)
-VALUES (?, ?, ?, ?, ?, ?);
+-- 关键步骤：添加唯一约束，防止重复插入相同文件或UUID
+CREATE UNIQUE INDEX media_list_uuid_idx ON media_list(uuid);
+CREATE UNIQUE INDEX media_list_path_idx ON media_list(file_path);
+
+-- 关键步骤：组合索引优化分类查询和状态查询，提升分页加载速度
+CREATE INDEX media_list_category_time_idx ON media_list(category, status, create_time DESC);
+CREATE INDEX media_list_status_time_idx ON media_list(status, create_time DESC);
+CREATE INDEX media_list_tag_root_time_idx ON media_list(tag_root, status, create_time DESC);
+CREATE INDEX media_list_tag_main_time_idx ON media_list(tag_main, status, create_time DESC);
+CREATE INDEX media_list_tag_sub_time_idx ON media_list(tag_sub, status, create_time DESC);
+CREATE INDEX media_list_source_from_time_idx ON media_list(source_from, status, create_time DESC);
+CREATE INDEX media_list_media_level_time_idx ON media_list(media_level, status, create_time DESC);
+-- 关键步骤：多条件联合筛选的组合索引
+CREATE INDEX media_list_main_source_level_time_idx
+ON media_list(tag_main, source_from, media_level, status, create_time DESC);
+-- 关键步骤：随机轮播场景使用 status + play_count，快速筛选“本轮未播放”数据
+CREATE INDEX media_list_status_play_count_idx ON media_list(status, play_count);
+
+insertMediaIfAbsent:
+-- 仅在 uuid 不存在时插入，避免覆盖现有 id
+INSERT OR IGNORE INTO media_list(
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    description,
+    cover_path,
+    duration_ms,
+    create_time,
+    update_time,
+    category,
+    category_child,
+    tag_root,
+    tag_main,
+    tag_sub,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateMediaByUuid:
+-- uuid 已存在时更新，保持原行 id 不变
+UPDATE media_list
+SET file_name = :file_name,
+    file_path = :file_path,
+    file_size = :file_size,
+    file_suffix = :file_suffix,
+    mimetype = :mimetype,
+    media_type = :media_type,
+    source_from = :source_from,
+    media_level = :media_level,
+    actor = :actor,
+    publish_date = :publish_date,
+    product_company = :product_company,
+    title = :title,
+    description = :description,
+    cover_path = :cover_path,
+    duration_ms = :duration_ms,
+    create_time = :create_time,
+    update_time = :update_time,
+    category = :category,
+    category_child = :category_child,
+    tag_root = :tag_root,
+    tag_main = :tag_main,
+    tag_sub = :tag_sub,
+    author = :author,
+    status = :status,
+    play_count = :play_count,
+    like_count = :like_count,
+    collect_count = :collect_count,
+    play_weight = :play_weight
+WHERE uuid = :uuid;
 
 selectByUuid:
+-- 唯一主业务键查询
 SELECT * FROM media_list
-WHERE uuid = ?;
+WHERE uuid = :uuid;
 
-selectById:
+selectByPath:
 SELECT * FROM media_list
-WHERE id = ?;
+WHERE file_path = :filePath;
 
-selectAll:
-SELECT * FROM media_list;
+selectByCategory:
+-- 分类列表页查询：只返回有效数据(status=0)，并按时间倒序分页
+SELECT * FROM media_list
+WHERE category = :category AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
 
-updateMedia:
+selectByTagRoot:
+-- 按一级标签查询
+SELECT * FROM media_list
+WHERE tag_root = :tagRoot AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectByTagMain:
+-- 按二级标签查询
+SELECT * FROM media_list
+WHERE tag_main = :tagMain AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectByTagSub:
+-- 按三级标签查询
+SELECT * FROM media_list
+WHERE tag_sub = :tagSub AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectBySourceFrom:
+-- 按来源查询（例如 local / remote / download）
+SELECT * FROM media_list
+WHERE source_from = :sourceFrom AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectByMediaLevel:
+-- 按媒体等级查询
+SELECT * FROM media_list
+WHERE media_level = :mediaLevel AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectByTagMainSourceLevel:
+-- 组合条件查询：主标签 + 来源 + 等级
+SELECT * FROM media_list
+WHERE tag_main = :tagMain
+  AND source_from = :sourceFrom
+  AND media_level = :mediaLevel
+  AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectAllValid:
+-- 全部有效媒体列表（分页）
+SELECT * FROM media_list
+WHERE status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+updateStatus:
+-- 软删除/恢复：通过状态位控制，不直接物理删除
 UPDATE media_list
-SET title = ?
-WHERE id = ?;
+SET status = :status, update_time = :updateTime
+WHERE uuid = :uuid;
 
-updateMediaPlay:
+updatePlayCount:
+-- 播放量原子自增
 UPDATE media_list
-SET play_count = ?
-WHERE play_count = ?;
+SET play_count = play_count + 1, update_time = :updateTime
+WHERE uuid = :uuid;
 
-deleteMediaById:
-DELETE FROM media_list
-WHERE id = ?;
+selectRandomByRoundTarget:
+-- 按轮次阈值随机挑选：例如 roundTarget=1 表示挑 play_count<1 的未播项
+SELECT * FROM media_list
+WHERE status = 0 AND play_count < :roundTarget
+ORDER BY RANDOM()
+LIMIT 1;
 
-deleteMediaByFilePath:
+selectRandomLeastPlayed:
+-- 兜底随机：按最小播放次数优先，并在同层里随机
+SELECT * FROM media_list
+WHERE status = 0
+ORDER BY play_count ASC, RANDOM()
+LIMIT 1;
+
+resetPlayCountForAllValid:
+-- 重置模式：一轮播完后，把所有有效媒体播放计数清零
+UPDATE media_list
+SET play_count = 0, update_time = :updateTime
+WHERE status = 0;
+
+deleteByUuid:
 DELETE FROM media_list
-WHERE file_path = ?;
+WHERE uuid = :uuid;
+
+deleteByPath:
+DELETE FROM media_list
+WHERE file_path = :filePath;

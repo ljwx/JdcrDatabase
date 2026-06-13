@@ -10,4 +10,8 @@ internal object LocalLog {
         Log.d(tag, message)
     }
 
+    fun e(message: String, throwable: Throwable? = null) {
+        Log.e(tag, message, throwable)
+    }
+
 }

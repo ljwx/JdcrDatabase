@@ -1,0 +1,33 @@
+package com.jdcr.jdcrdatabase.media
+
+data class JdcrDBMediaData(
+    val uuid: String,
+    val fileName: String,
+    val filePath: String,
+    val fileSize: Long,
+    val fileSuffix: String,
+    val mimeType: String,
+    val mediaType: String = "",
+    val sourceFrom: String = "",
+    val mediaLevel: Long = 0L,
+    val actor: String? = null,
+    val publishDate: String? = null,
+    val productCompany: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val coverPath: String? = null,
+    val durationMs: Long = 0L,
+    val createTime: Long = System.currentTimeMillis(),
+    val updateTime: Long = createTime,
+    val category: String = "",
+    val categoryChild: String = "",
+    val tagRoot: String = "",
+    val tagMain: String = "",
+    val tagSub: String = "",
+    val author: String? = null,
+    val status: Long = 0L,
+    val playCount: Long = 0L,
+    val likeCount: Long = 0L,
+    val collectCount: Long = 0L,
+    val playWeight: Long = 0L
+)
