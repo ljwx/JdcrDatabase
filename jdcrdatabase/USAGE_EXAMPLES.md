@@ -70,6 +70,7 @@ JdcrDatabaseHelper.launchDb("biz_media_upsert") {
         sourceFrom = "local",
         mediaLevel = 1L,
         title = "搞笑猫咪",
+        subTitle = "翻跟头合集",
         description = "一只会翻跟头的猫",
         coverPath = null,
         durationMs = 15_000L,
@@ -94,13 +95,13 @@ JdcrDatabaseHelper.launchDb("biz_media_upsert") {
 ## 3. 媒体查询示例
 
 ```kotlin
-val page = JdcrDBMedia.queryValid(limit = 20, offset = 0)
-val byCategory = JdcrDBMedia.queryByCategory(category = "funny", limit = 20, offset = 0)
-val byTagRoot = JdcrDBMedia.queryByTagRoot(tagRoot = "pet", limit = 20, offset = 0)
-val byTagMain = JdcrDBMedia.queryByTagMain(tagMain = "funny", limit = 20, offset = 0)
-val byTagSub = JdcrDBMedia.queryByTagSub(tagSub = "cat", limit = 20, offset = 0)
-val bySource = JdcrDBMedia.queryBySourceFrom(sourceFrom = "local", limit = 20, offset = 0)
-val byLevel = JdcrDBMedia.queryByMediaLevel(mediaLevel = 1L, limit = 20, offset = 0)
+val page = JdcrDBMedia.queryValid(limit = 20, offset = 0).getOrElse { emptyList() }
+val byCategory = JdcrDBMedia.queryByCategory(category = "funny", limit = 20, offset = 0).getOrElse { emptyList() }
+val byTagRoot = JdcrDBMedia.queryByTagRoot(tagRoot = "pet", limit = 20, offset = 0).getOrElse { emptyList() }
+val byTagMain = JdcrDBMedia.queryByTagMain(tagMain = "funny", limit = 20, offset = 0).getOrElse { emptyList() }
+val byTagSub = JdcrDBMedia.queryByTagSub(tagSub = "cat", limit = 20, offset = 0).getOrElse { emptyList() }
+val bySource = JdcrDBMedia.queryBySourceFrom(sourceFrom = "local", limit = 20, offset = 0).getOrElse { emptyList() }
+val byLevel = JdcrDBMedia.queryByMediaLevel(mediaLevel = 1L, limit = 20, offset = 0).getOrElse { emptyList() }
 val byCombo = JdcrDBMedia.queryByTagMainSourceLevel(
     tagMain = "funny",
     sourceFrom = "local",
@@ -116,7 +117,7 @@ val byCombo = JdcrDBMedia.queryByTagMainSourceLevel(
 JdcrDBMedia.setRoundMode(JdcrDBMedia.RoundMode.ACCUMULATE_TARGET)
 
 JdcrDatabaseHelper.launchDb("biz_media_random_play") {
-    val pickResult = JdcrDBMedia.pickRandomPlayable(roundTarget = 1L)
+    val pickResult = JdcrDBMedia.pickRandomPlayable(roundTarget = 1L).getOrNull() ?: return@launchDb
     val media = pickResult.item ?: return@launchDb
 
     // 播放成功后再累加

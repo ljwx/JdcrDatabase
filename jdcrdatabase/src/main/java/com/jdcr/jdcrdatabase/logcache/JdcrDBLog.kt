@@ -1,44 +1,20 @@
 package com.jdcr.jdcrdatabase.logcache
 
-import android.util.Log
 import com.jdcr.jdcrbase.database.IDevBaseDatabaseLog
+import com.jdcr.jdcrbase.exception.toStackTraceText
 import com.jdcr.jdcrbase.log.JdcrLogData
 import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import kotlinx.coroutines.runBlocking
+import com.jdcr.jdcrdatabase.exception.JdcrDBException
+import com.jdcr.jdcrdatabase.util.JdcrDatabaseLog
 import tasksq.Log_cache
-
-internal fun Throwable?.toStackTraceText(): String? {
-    if (this == null) return null
-    return Log.getStackTraceString(this)
-}
 
 object JdcrDBLog : IDevBaseDatabaseLog {
     private val queries by lazy { JdcrDatabaseHelper.db.logCacheQueries }
 
-    suspend fun insert(payload: JdcrLogData) {
+    suspend fun insert(payload: JdcrLogData): Result<Unit> {
         // 单条写也统一走写事务入口，保证并发策略一致
-        JdcrDatabaseHelper.withWriteTransaction {
-            queries.insertLog(
-                log_tag = payload.logTag,
-                message = payload.message,
-                level = payload.level,
-                timestamp = payload.timestamp,
-                throwable = payload.throwable?.toStackTraceText(),
-                prefix = payload.tagSplit?.first ?: "",
-                feature = payload.tagSplit?.second ?: "",
-                suffix = payload.tagSplit?.third ?: "",
-                version_code = payload.versionCode,
-                version_name = payload.versionName,
-                extra_data = payload.extraData
-            )
-        }
-    }
-
-    suspend fun insertBatch(payloadList: List<JdcrLogData>) {
-        if (payloadList.isEmpty()) return
-        // 批量写入必须单事务，避免半成功并降低 IO 次数
-        JdcrDatabaseHelper.withWriteTransaction {
-            payloadList.forEach { payload ->
+        return runCatching {
+            JdcrDatabaseHelper.withWriteTransaction {
                 queries.insertLog(
                     log_tag = payload.logTag,
                     message = payload.message,
@@ -56,10 +32,38 @@ object JdcrDBLog : IDevBaseDatabaseLog {
         }
     }
 
-    fun queryRecent(limit: Long, offset: Long) = queries.selectLogs(limit, offset).executeAsList()
+    suspend fun insertBatch(payloadList: List<JdcrLogData>): Result<Unit> {
+        if (payloadList.isEmpty()) return Result.failure(JdcrDBException.DataEmpty)
+        // 批量写入必须单事务，避免半成功并降低 IO 次数
+        return runCatching {
+            JdcrDatabaseHelper.withWriteTransaction {
+                payloadList.forEach { payload ->
+                    queries.insertLog(
+                        log_tag = payload.logTag,
+                        message = payload.message,
+                        level = payload.level,
+                        timestamp = payload.timestamp,
+                        throwable = payload.throwable?.toStackTraceText(),
+                        prefix = payload.tagSplit?.first ?: "",
+                        feature = payload.tagSplit?.second ?: "",
+                        suffix = payload.tagSplit?.third ?: "",
+                        version_code = payload.versionCode,
+                        version_name = payload.versionName,
+                        extra_data = payload.extraData
+                    )
+                }
+            }
+        }
+    }
 
-    fun queryByFeature(feature: String, limit: Long, offset: Long) =
-        queries.selectByFeature(feature, limit, offset).executeAsList()
+    fun queryRecent(limit: Long, offset: Long): Result<List<JdcrLogData>> =
+        runCatching { queries.selectLogs(limit, offset).executeAsList().map { it.toJdcrLogData() } }
+
+    fun queryByFeature(feature: String, limit: Long, offset: Long): Result<List<JdcrLogData>> =
+        runCatching {
+            queries.selectByFeature(feature, limit, offset).executeAsList()
+                .map { it.toJdcrLogData() }
+        }
 
     suspend fun cleanup(retainDays: Int, maxRows: Long) {
         val cutoffTimestamp = System.currentTimeMillis() - retainDays * 24L * 60L * 60L * 1000L
@@ -70,48 +74,58 @@ object JdcrDBLog : IDevBaseDatabaseLog {
         }
     }
 
-    override fun write(log: JdcrLogData) {
-        // 接口语义为 write 即写入，使用阻塞语义保证返回前已提交
-        runBlocking {
-            insert(log)
-        }
+    override suspend fun write(log: JdcrLogData): Result<Unit> {
+        return insert(log).onFailure { JdcrDatabaseLog.e("日志写入失败", it) }
     }
 
-    override fun write(logs: List<JdcrLogData>) {
-        if (logs.isEmpty()) return
-        runBlocking {
-            insertBatch(logs)
-        }
+    override suspend fun write(logs: List<JdcrLogData>): Result<Unit> {
+        if (logs.isEmpty()) return Result.failure(JdcrDBException.DataEmpty)
+        return insertBatch(logs).onFailure { JdcrDatabaseLog.e("批量日志写入失败", it) }
     }
 
-    override fun read(startTs: Long, endTs: Long): List<JdcrLogData> {
-        return queries.selectByTimeRange(startTs = startTs, endTs = endTs)
-            .executeAsList()
-            .map { it.toJdcrLogData() }
+    override suspend fun read(startTs: Long, endTs: Long): Result<List<JdcrLogData>> {
+        return runCatching {
+            queries.selectByTimeRange(startTs = startTs, endTs = endTs)
+                .executeAsList()
+                .map { it.toJdcrLogData() }
+        }.onFailure { JdcrDatabaseLog.e("日志读取失败", it) }
     }
 
-    override fun readTag(tag: String, startTs: Long, endTs: Long): List<JdcrLogData> {
-        return queries.selectByTagAndTimeRange(tag = tag, startTs = startTs, endTs = endTs)
-            .executeAsList()
-            .map { it.toJdcrLogData() }
+    override suspend fun readTag(
+        tag: String,
+        startTs: Long,
+        endTs: Long
+    ): Result<List<JdcrLogData>> {
+        return runCatching {
+            queries.selectByTagAndTimeRange(tag = tag, startTs = startTs, endTs = endTs)
+                .executeAsList()
+                .map { it.toJdcrLogData() }
+        }.onFailure { JdcrDatabaseLog.e("日志读取失败:$tag", it) }
     }
 
-    override fun readFeature(feat: String, startTs: Long, endTs: Long): List<JdcrLogData> {
-        return queries.selectByFeatureAndTimeRange(feature = feat, startTs = startTs, endTs = endTs)
-            .executeAsList()
-            .map { it.toJdcrLogData() }
+    override suspend fun readFeature(
+        feat: String,
+        startTs: Long,
+        endTs: Long
+    ): Result<List<JdcrLogData>> {
+        return runCatching {
+            queries.selectByFeatureAndTimeRange(feature = feat, startTs = startTs, endTs = endTs)
+                .executeAsList()
+                .map { it.toJdcrLogData() }
+        }.onFailure { JdcrDatabaseLog.e("日志读取失败:$feat", it) }
     }
 
-    override fun removeOlder(latestTs: Long) {
-        runBlocking {
+    override suspend fun removeOlder(latestTs: Long): Result<Unit> {
+        return runCatching {
             JdcrDatabaseHelper.withWriteTransaction {
                 queries.deleteOldLogs(latestTs)
             }
-        }
+        }.onFailure { JdcrDatabaseLog.e("清除旧日志失败", it) }
     }
 
     private fun Log_cache.toJdcrLogData(): JdcrLogData {
-        val throwableObj = throwable?.takeIf { it.isNotBlank() }?.let { StoredStackTraceThrowable(it) }
+        val throwableObj =
+            throwable?.takeIf { it.isNotBlank() }?.let { StoredStackTraceThrowable(it) }
         return JdcrLogData(
             logTag = log_tag,
             message = message,
@@ -125,7 +139,8 @@ object JdcrDBLog : IDevBaseDatabaseLog {
         )
     }
 
-    private class StoredStackTraceThrowable(private val stackTraceText: String) : Throwable(stackTraceText) {
+    private class StoredStackTraceThrowable(private val stackTraceText: String) :
+        Throwable(stackTraceText) {
         // 已经是持久化字符串，不需要再生成当前调用栈，避免误导排查
         override fun fillInStackTrace(): Throwable = this
         override fun toString(): String = stackTraceText

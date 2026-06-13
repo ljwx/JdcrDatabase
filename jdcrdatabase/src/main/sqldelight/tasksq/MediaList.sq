@@ -13,6 +13,7 @@ CREATE TABLE media_list (
     publish_date TEXT,
     product_company TEXT,
     title TEXT,
+    sub_title TEXT,
     description TEXT,
     cover_path TEXT,
     duration_ms INTEGER NOT NULL DEFAULT 0,
@@ -65,6 +66,7 @@ INSERT OR IGNORE INTO media_list(
     publish_date,
     product_company,
     title,
+    sub_title,
     description,
     cover_path,
     duration_ms,
@@ -82,7 +84,7 @@ INSERT OR IGNORE INTO media_list(
     collect_count,
     play_weight
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateMediaByUuid:
 -- uuid 已存在时更新，保持原行 id 不变
@@ -99,6 +101,7 @@ SET file_name = :file_name,
     publish_date = :publish_date,
     product_company = :product_company,
     title = :title,
+    sub_title = :sub_title,
     description = :description,
     cover_path = :cover_path,
     duration_ms = :duration_ms,

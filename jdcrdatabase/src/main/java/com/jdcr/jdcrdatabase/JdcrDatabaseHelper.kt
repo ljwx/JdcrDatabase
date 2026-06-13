@@ -2,9 +2,9 @@ package com.jdcr.jdcrdatabase
 
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.jdcr.database.JdcrDatabase
-import com.jdcr.jdcrbase.JdcrAppUtils
-import com.jdcr.jdcrbase.JdcrSafeCoroutineScope
-import com.jdcr.jdcrdatabase.util.LocalLog
+import com.jdcr.jdcrbase.app.JdcrAppUtils
+import com.jdcr.jdcrbase.coroutine.JdcrSafeCoroutineScope
+import com.jdcr.jdcrdatabase.util.JdcrDatabaseLog
 import com.squareup.sqldelight.android.AndroidSqliteDriver
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +24,7 @@ internal object JdcrDatabaseHelper {
             defaultDispatcher = Dispatchers.IO,
             tag = "jdcr_database_scope"
         ) { throwable ->
-            LocalLog.e("数据库协程任务异常", throwable)
+            JdcrDatabaseLog.e("数据库协程任务异常", throwable)
         }
     }
 

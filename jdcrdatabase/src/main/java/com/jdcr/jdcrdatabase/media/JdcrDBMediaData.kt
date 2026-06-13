@@ -14,6 +14,7 @@ data class JdcrDBMediaData(
     val publishDate: String? = null,
     val productCompany: String? = null,
     val title: String? = null,
+    val subTitle: String? = null,
     val description: String? = null,
     val coverPath: String? = null,
     val durationMs: Long = 0L,
