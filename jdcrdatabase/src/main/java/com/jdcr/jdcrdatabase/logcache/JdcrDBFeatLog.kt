@@ -1,6 +1,6 @@
 package com.jdcr.jdcrdatabase.logcache
 
-import com.jdcr.jdcrbase.database.IDevBaseDatabaseLog
+import com.jdcr.jdcrbase.database.IJdcrLogCache
 import com.jdcr.jdcrbase.exception.toStackTraceText
 import com.jdcr.jdcrbase.log.JdcrLogData
 import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
@@ -8,7 +8,7 @@ import com.jdcr.jdcrdatabase.exception.JdcrDBException
 import com.jdcr.jdcrdatabase.util.JdcrDatabaseLog
 import tasksq.Log_cache
 
-object JdcrDBLog : IDevBaseDatabaseLog {
+object JdcrDBFeatLog : IJdcrLogCache {
     private val queries by lazy { JdcrDatabaseHelper.db.logCacheQueries }
 
     suspend fun insert(payload: JdcrLogData): Result<Unit> {

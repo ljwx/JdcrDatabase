@@ -1,6 +1,6 @@
 package com.jdcr.jdcrdatabase.media
 
-data class JdcrDBMediaData(
+data class JdcrDBDataMedia(
     val uuid: String,
     val fileName: String,
     val filePath: String,

@@ -4,7 +4,7 @@ import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
 import com.jdcr.jdcrdatabase.exception.JdcrDBException
 import tasksq.Media_list
 
-object JdcrDBMedia {
+object JdcrDBFeatMedia {
     private val queries by lazy { JdcrDatabaseHelper.db.mediaListQueries }
 
     enum class RoundMode {
@@ -26,7 +26,7 @@ object JdcrDBMedia {
         this.roundMode = mode
     }
 
-    suspend fun upsert(payload: JdcrDBMediaData): Result<Unit> {
+    suspend fun upsert(payload: JdcrDBDataMedia): Result<Unit> {
         // 单条写统一走写事务入口，避免未来并发策略分叉
         return runCatching {
             JdcrDatabaseHelper.withWriteTransaction {
@@ -98,7 +98,7 @@ object JdcrDBMedia {
         }
     }
 
-    suspend fun upsertBatch(payloadList: List<JdcrDBMediaData>): Result<Unit> {
+    suspend fun upsertBatch(payloadList: List<JdcrDBDataMedia>): Result<Unit> {
         if (payloadList.isEmpty()) return Result.failure(JdcrDBException.DataEmpty)
         // 批量同步单事务提交：要么全成功，要么全回滚
         return runCatching {

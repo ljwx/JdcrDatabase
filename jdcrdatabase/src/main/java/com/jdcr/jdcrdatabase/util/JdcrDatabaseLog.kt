@@ -1,12 +1,13 @@
 package com.jdcr.jdcrdatabase.util
 
 import android.util.Log
-import com.jdcr.jdcrlog.JdcrLogBase
 
-internal object JdcrDatabaseLog : JdcrLogBase() {
+internal object JdcrDatabaseLog {
 
-    init {
-        setDefaultTag("database")
+    private val tag = "jdcr_database"
+
+    fun e(message: String, throwable: Throwable?) {
+        Log.e(tag, message, throwable)
     }
 
 }

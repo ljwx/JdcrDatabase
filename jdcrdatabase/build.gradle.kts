@@ -42,7 +42,6 @@ sqldelight {
 
 dependencies {
     api(jdcr.jdcr.dev.base)
-    api(jdcr.jdcr.log)
     implementation(jdcr.sqldelight.runtime)
     implementation(libs.sqldelight.android.driver)
 }

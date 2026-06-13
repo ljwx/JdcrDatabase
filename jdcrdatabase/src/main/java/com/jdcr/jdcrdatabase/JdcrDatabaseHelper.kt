@@ -37,7 +37,7 @@ internal object JdcrDatabaseHelper {
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
                     // 关键步骤：WAL + NORMAL 在移动端可兼顾并发和落盘性能
-                    db.execSQL("PRAGMA journal_mode=WAL;")
+                    db.query("PRAGMA journal_mode=WAL").use { /* no-op */ }
                     db.execSQL("PRAGMA synchronous=NORMAL;")
                 }
             }
