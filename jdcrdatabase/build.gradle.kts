@@ -1,8 +1,8 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+    alias(jdcr.plugins.sqldelight)
     `maven-publish`
-    id("com.squareup.sqldelight")
 }
 
 android {
@@ -41,7 +41,8 @@ sqldelight {
 }
 
 dependencies {
-    api("com.github.ljwx:JdcrDevBase:0.3.3-SNAPSHOT")
-    implementation(libs.sqldelight.runtime)
-    implementation(libs.sqldelight.android.driver) // Android 专用驱动
+    api(jdcr.jdcr.dev.base)
+    api(jdcr.jdcr.log)
+    implementation(jdcr.sqldelight.runtime)
+    implementation(libs.sqldelight.android.driver)
 }
