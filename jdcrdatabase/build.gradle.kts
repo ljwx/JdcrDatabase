@@ -45,3 +45,12 @@ dependencies {
     implementation(jdcr.sqldelight.runtime)
     implementation(libs.sqldelight.android.driver)
 }
+
+afterEvaluate {
+    publishing {
+        publications {
+            // kotlin multiplatform 插件会自动配置 maven publication
+            // 这个 release 的如果不需要可以注释掉，因为 kmp 插件会为你所有的 target 自动发布
+        }
+    }
+}
