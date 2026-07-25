@@ -120,6 +120,19 @@ SET file_name = :file_name,
     play_weight = :play_weight
 WHERE uuid = :uuid;
 
+updateScannedFileByPath:
+-- 文件系统重扫时只刷新可客观获取的元数据，保留标签、统计和人工编辑字段
+UPDATE media_list
+SET file_name = :fileName,
+    file_size = :fileSize,
+    file_suffix = :fileSuffix,
+    mimetype = :mimeType,
+    media_type = :mediaType,
+    source_from = :sourceFrom,
+    update_time = :updateTime,
+    status = 0
+WHERE file_path = :filePath;
+
 selectByUuid:
 -- 唯一主业务键查询
 SELECT * FROM media_list

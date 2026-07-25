@@ -44,6 +44,7 @@ dependencies {
     api(jdcr.jdcr.dev.base)
     implementation(jdcr.sqldelight.runtime)
     implementation(libs.sqldelight.android.driver)
+    testImplementation(libs.junit)
 }
 
 afterEvaluate {

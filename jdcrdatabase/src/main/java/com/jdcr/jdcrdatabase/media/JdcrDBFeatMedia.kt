@@ -22,6 +22,14 @@ object JdcrDBFeatMedia {
         val strategyApplied: String
     )
 
+    data class ScanSyncResult(
+        val insertedCount: Int,
+        val updatedCount: Int
+    ) {
+        val totalCount: Int
+            get() = insertedCount + updatedCount
+    }
+
     fun setRoundMode(mode: RoundMode) {
         this.roundMode = mode
     }
@@ -171,6 +179,124 @@ object JdcrDBFeatMedia {
                 }
             }
         }
+    }
+
+    /**
+     * 将文件系统扫描结果按路径幂等同步到媒体表。
+     *
+     * 已存在的路径只会更新文件名、大小、后缀、MIME 等扫描字段，并恢复为有效状态；
+     * 标签、标题、播放次数等业务数据会保留。整批数据在同一事务中提交。
+     */
+    suspend fun syncScannedFiles(
+        payloadList: List<JdcrDBScannedFile>
+    ): Result<ScanSyncResult> {
+        if (payloadList.isEmpty()) return Result.success(ScanSyncResult(0, 0))
+
+        return runCatching {
+            validateScannedFiles(payloadList)
+            JdcrDatabaseHelper.withWriteTransaction {
+                var insertedCount = 0
+                var updatedCount = 0
+
+                payloadList.forEach { payload ->
+                    val existingByPath =
+                        queries.selectByPath(payload.filePath).executeAsOneOrNull()
+                    if (existingByPath != null) {
+                        queries.updateScannedFileByPath(
+                            fileName = payload.fileName,
+                            fileSize = payload.fileSize,
+                            fileSuffix = payload.fileSuffix,
+                            mimeType = payload.mimeType,
+                            mediaType = payload.mediaType,
+                            sourceFrom = payload.sourceFrom,
+                            updateTime = payload.scannedAt,
+                            filePath = payload.filePath
+                        )
+                        updatedCount++
+                    } else {
+                        val existingByUuid =
+                            queries.selectByUuid(payload.uuid).executeAsOneOrNull()
+                        check(existingByUuid == null) {
+                            "媒体 UUID ${payload.uuid} 已绑定其他路径: ${existingByUuid?.file_path}"
+                        }
+                        insertScannedFile(payload)
+
+                        val inserted = queries.selectByPath(payload.filePath)
+                            .executeAsOneOrNull()
+                        check(inserted?.uuid == payload.uuid) {
+                            "媒体文件写入后校验失败: ${payload.filePath}"
+                        }
+                        insertedCount++
+                    }
+                }
+
+                ScanSyncResult(
+                    insertedCount = insertedCount,
+                    updatedCount = updatedCount
+                )
+            }
+        }
+    }
+
+    private fun validateScannedFiles(payloadList: List<JdcrDBScannedFile>) {
+        payloadList.forEachIndexed { index, payload ->
+            require(payload.uuid.isNotBlank()) { "第 ${index + 1} 条媒体数据的 uuid 不能为空" }
+            require(payload.fileName.isNotBlank()) { "第 ${index + 1} 条媒体数据的 fileName 不能为空" }
+            require(payload.filePath.isNotBlank()) { "第 ${index + 1} 条媒体数据的 filePath 不能为空" }
+            require(payload.fileSize >= 0L) { "媒体文件大小不能为负数: ${payload.filePath}" }
+            require(payload.mimeType.isNotBlank()) { "媒体 MIME 类型不能为空: ${payload.filePath}" }
+            require(payload.sourceFrom.isNotBlank()) { "媒体来源不能为空: ${payload.filePath}" }
+            require(payload.scannedAt >= 0L) { "媒体扫描时间不能为负数: ${payload.filePath}" }
+        }
+
+        val duplicatePath = payloadList.groupingBy { it.filePath }
+            .eachCount()
+            .entries
+            .firstOrNull { it.value > 1 }
+            ?.key
+        require(duplicatePath == null) { "同一批数据中存在重复文件路径: $duplicatePath" }
+
+        val duplicateUuid = payloadList.groupingBy { it.uuid }
+            .eachCount()
+            .entries
+            .firstOrNull { it.value > 1 }
+            ?.key
+        require(duplicateUuid == null) { "同一批数据中存在重复 UUID: $duplicateUuid" }
+    }
+
+    private fun insertScannedFile(payload: JdcrDBScannedFile) {
+        queries.insertMediaIfAbsent(
+            uuid = payload.uuid,
+            file_name = payload.fileName,
+            file_path = payload.filePath,
+            file_size = payload.fileSize,
+            file_suffix = payload.fileSuffix,
+            mimetype = payload.mimeType,
+            media_type = payload.mediaType,
+            source_from = payload.sourceFrom,
+            media_level = 0L,
+            actor = null,
+            publish_date = null,
+            product_company = null,
+            title = null,
+            sub_title = null,
+            description = null,
+            cover_path = null,
+            duration_ms = 0L,
+            create_time = payload.scannedAt,
+            update_time = payload.scannedAt,
+            category = "",
+            category_child = "",
+            tag_root = "",
+            tag_main = "",
+            tag_sub = "",
+            author = null,
+            status = 0L,
+            play_count = 0L,
+            like_count = 0L,
+            collect_count = 0L,
+            play_weight = 0L
+        )
     }
 
     fun queryValid(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
