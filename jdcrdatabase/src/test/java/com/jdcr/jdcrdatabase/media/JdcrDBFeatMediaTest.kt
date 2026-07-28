@@ -49,6 +49,15 @@ class JdcrDBFeatMediaTest {
         assertTrue(result.exceptionOrNull() is IllegalArgumentException)
     }
 
+    @Test
+    fun syncScannedFiles_negativeDimensions_failBeforeDatabaseAccess() = runBlocking {
+        val result = JdcrDBFeatMedia.syncScannedFiles(
+            listOf(media(uuid = "one", path = "/storage/file.mp4").copy(mediaWidth = -1L))
+        )
+
+        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+    }
+
     private fun media(
         uuid: String,
         path: String,

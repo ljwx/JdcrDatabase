@@ -14,5 +14,10 @@ data class JdcrDBScannedFile(
     val mimeType: String,
     val mediaType: String = "",
     val sourceFrom: String = "local",
+    val durationMs: Long = 0L,
+    val mediaWidth: Long = 0L,
+    val mediaHeight: Long = 0L,
+    val mediaRotation: Long = 0L,
+    val sourceCreatedAt: Long = 0L,
     val scannedAt: Long = System.currentTimeMillis()
 )

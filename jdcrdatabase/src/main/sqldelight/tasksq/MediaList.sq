@@ -17,6 +17,10 @@ CREATE TABLE media_list (
     description TEXT,
     cover_path TEXT,
     duration_ms INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    media_rotation INTEGER NOT NULL DEFAULT 0,
+    source_created_time INTEGER NOT NULL DEFAULT 0,
     create_time INTEGER NOT NULL,
     update_time INTEGER NOT NULL,
     category TEXT NOT NULL DEFAULT '',
@@ -39,6 +43,7 @@ CREATE UNIQUE INDEX media_list_path_idx ON media_list(file_path);
 -- 关键步骤：组合索引优化分类查询和状态查询，提升分页加载速度
 CREATE INDEX media_list_category_time_idx ON media_list(category, status, create_time DESC);
 CREATE INDEX media_list_status_time_idx ON media_list(status, create_time DESC);
+CREATE INDEX media_list_type_time_idx ON media_list(media_type, status, create_time DESC);
 CREATE INDEX media_list_tag_root_time_idx ON media_list(tag_root, status, create_time DESC);
 CREATE INDEX media_list_tag_main_time_idx ON media_list(tag_main, status, create_time DESC);
 CREATE INDEX media_list_tag_sub_time_idx ON media_list(tag_sub, status, create_time DESC);
@@ -70,6 +75,10 @@ INSERT OR IGNORE INTO media_list(
     description,
     cover_path,
     duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
     create_time,
     update_time,
     category,
@@ -84,7 +93,7 @@ INSERT OR IGNORE INTO media_list(
     collect_count,
     play_weight
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateMediaByUuid:
 -- uuid 已存在时更新，保持原行 id 不变
@@ -105,6 +114,10 @@ SET file_name = :file_name,
     description = :description,
     cover_path = :cover_path,
     duration_ms = :duration_ms,
+    media_width = :media_width,
+    media_height = :media_height,
+    media_rotation = :media_rotation,
+    source_created_time = :source_created_time,
     create_time = :create_time,
     update_time = :update_time,
     category = :category,
@@ -129,6 +142,12 @@ SET file_name = :fileName,
     mimetype = :mimeType,
     media_type = :mediaType,
     source_from = :sourceFrom,
+    duration_ms = :durationMs,
+    media_width = :mediaWidth,
+    media_height = :mediaHeight,
+    media_rotation = :mediaRotation,
+    source_created_time = :sourceCreatedTime,
+    create_time = :sourceCreatedTime,
     update_time = :updateTime,
     status = 0
 WHERE file_path = :filePath;
@@ -141,6 +160,20 @@ WHERE uuid = :uuid;
 selectByPath:
 SELECT * FROM media_list
 WHERE file_path = :filePath;
+
+selectByMediaType:
+SELECT * FROM media_list
+WHERE media_type = :mediaType AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+countAllValid:
+SELECT COUNT(*) FROM media_list
+WHERE status = 0;
+
+countByMediaType:
+SELECT COUNT(*) FROM media_list
+WHERE media_type = :mediaType AND status = 0;
 
 selectByCategory:
 -- 分类列表页查询：只返回有效数据(status=0)，并按时间倒序分页

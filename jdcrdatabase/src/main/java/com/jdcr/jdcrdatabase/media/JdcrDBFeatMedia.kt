@@ -56,6 +56,10 @@ object JdcrDBFeatMedia {
                     description = payload.description,
                     cover_path = payload.coverPath,
                     duration_ms = payload.durationMs,
+                    media_width = payload.mediaWidth,
+                    media_height = payload.mediaHeight,
+                    media_rotation = payload.mediaRotation,
+                    source_created_time = payload.sourceCreatedAt,
                     create_time = payload.createTime,
                     update_time = payload.updateTime,
                     category = payload.category,
@@ -88,6 +92,10 @@ object JdcrDBFeatMedia {
                     description = payload.description,
                     cover_path = payload.coverPath,
                     duration_ms = payload.durationMs,
+                    media_width = payload.mediaWidth,
+                    media_height = payload.mediaHeight,
+                    media_rotation = payload.mediaRotation,
+                    source_created_time = payload.sourceCreatedAt,
                     create_time = payload.createTime,
                     update_time = payload.updateTime,
                     category = payload.category,
@@ -130,6 +138,10 @@ object JdcrDBFeatMedia {
                         description = payload.description,
                         cover_path = payload.coverPath,
                         duration_ms = payload.durationMs,
+                        media_width = payload.mediaWidth,
+                        media_height = payload.mediaHeight,
+                        media_rotation = payload.mediaRotation,
+                        source_created_time = payload.sourceCreatedAt,
                         create_time = payload.createTime,
                         update_time = payload.updateTime,
                         category = payload.category,
@@ -162,6 +174,10 @@ object JdcrDBFeatMedia {
                         description = payload.description,
                         cover_path = payload.coverPath,
                         duration_ms = payload.durationMs,
+                        media_width = payload.mediaWidth,
+                        media_height = payload.mediaHeight,
+                        media_rotation = payload.mediaRotation,
+                        source_created_time = payload.sourceCreatedAt,
                         create_time = payload.createTime,
                         update_time = payload.updateTime,
                         category = payload.category,
@@ -209,6 +225,11 @@ object JdcrDBFeatMedia {
                             mimeType = payload.mimeType,
                             mediaType = payload.mediaType,
                             sourceFrom = payload.sourceFrom,
+                            durationMs = payload.durationMs,
+                            mediaWidth = payload.mediaWidth,
+                            mediaHeight = payload.mediaHeight,
+                            mediaRotation = payload.mediaRotation,
+                            sourceCreatedTime = payload.sourceCreatedAt,
                             updateTime = payload.scannedAt,
                             filePath = payload.filePath
                         )
@@ -246,6 +267,11 @@ object JdcrDBFeatMedia {
             require(payload.fileSize >= 0L) { "媒体文件大小不能为负数: ${payload.filePath}" }
             require(payload.mimeType.isNotBlank()) { "媒体 MIME 类型不能为空: ${payload.filePath}" }
             require(payload.sourceFrom.isNotBlank()) { "媒体来源不能为空: ${payload.filePath}" }
+            require(payload.durationMs >= 0L) { "媒体时长不能为负数: ${payload.filePath}" }
+            require(payload.mediaWidth >= 0L) { "媒体宽度不能为负数: ${payload.filePath}" }
+            require(payload.mediaHeight >= 0L) { "媒体高度不能为负数: ${payload.filePath}" }
+            require(payload.mediaRotation in 0L..359L) { "媒体旋转角度必须在 0..359: ${payload.filePath}" }
+            require(payload.sourceCreatedAt >= 0L) { "媒体原始创建时间不能为负数: ${payload.filePath}" }
             require(payload.scannedAt >= 0L) { "媒体扫描时间不能为负数: ${payload.filePath}" }
         }
 
@@ -282,8 +308,12 @@ object JdcrDBFeatMedia {
             sub_title = null,
             description = null,
             cover_path = null,
-            duration_ms = 0L,
-            create_time = payload.scannedAt,
+            duration_ms = payload.durationMs,
+            media_width = payload.mediaWidth,
+            media_height = payload.mediaHeight,
+            media_rotation = payload.mediaRotation,
+            source_created_time = payload.sourceCreatedAt,
+            create_time = payload.sourceCreatedAt,
             update_time = payload.scannedAt,
             category = "",
             category_child = "",
@@ -301,6 +331,32 @@ object JdcrDBFeatMedia {
 
     fun queryValid(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
         queries.selectAllValid(limit, offset).executeAsList()
+    }
+
+    fun queryByUuid(uuid: String): Result<Media_list?> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        queries.selectByUuid(uuid).executeAsOneOrNull()
+    }
+
+    fun queryByPath(filePath: String): Result<Media_list?> = runCatching {
+        require(filePath.isNotBlank()) { "filePath 不能为空" }
+        queries.selectByPath(filePath).executeAsOneOrNull()
+    }
+
+    fun queryByMediaType(mediaType: String, limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        require(mediaType.isNotBlank()) { "mediaType 不能为空" }
+        require(limit > 0L) { "limit 必须大于 0" }
+        require(offset >= 0L) { "offset 不能为负数" }
+        queries.selectByMediaType(mediaType, limit, offset).executeAsList()
+    }
+
+    fun countValid(): Result<Long> = runCatching {
+        queries.countAllValid().executeAsOne()
+    }
+
+    fun countByMediaType(mediaType: String): Result<Long> = runCatching {
+        require(mediaType.isNotBlank()) { "mediaType 不能为空" }
+        queries.countByMediaType(mediaType).executeAsOne()
     }
 
     fun queryByCategory(category: String, limit: Long, offset: Long): Result<List<Media_list>> =
@@ -374,6 +430,31 @@ object JdcrDBFeatMedia {
             JdcrDatabaseHelper.withWriteTransaction {
                 queries.updateStatus(status = 1, updateTime = updateTime, uuid = uuid)
             }
+        }
+    }
+
+    suspend fun restore(
+        uuid: String,
+        updateTime: Long = System.currentTimeMillis()
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.updateStatus(status = 0, updateTime = updateTime, uuid = uuid)
+        }
+    }
+
+    suspend fun hardDelete(uuid: String): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        JdcrDatabaseHelper.withWriteTransaction { queries.deleteByUuid(uuid) }
+    }
+
+    suspend fun hardDeleteBatch(uuids: Collection<String>): Result<Int> = runCatching {
+        val distinctUuids = uuids.distinct()
+        require(distinctUuids.none(String::isBlank)) { "uuid 不能为空" }
+        if (distinctUuids.isEmpty()) return@runCatching 0
+        JdcrDatabaseHelper.withWriteTransaction {
+            distinctUuids.forEach(queries::deleteByUuid)
+            distinctUuids.size
         }
     }
 
