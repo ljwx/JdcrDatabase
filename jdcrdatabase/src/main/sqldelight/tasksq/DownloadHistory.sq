@@ -1,0 +1,116 @@
+CREATE TABLE download_history (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    source_key TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    page_url TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    content_id TEXT NOT NULL DEFAULT '',
+    content_hash TEXT NOT NULL DEFAULT '',
+    media_kind TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT '',
+    file_size INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    video_quality TEXT NOT NULL DEFAULT '',
+    audio_language TEXT NOT NULL DEFAULT '',
+    local_uri TEXT NOT NULL DEFAULT '',
+    server_id TEXT NOT NULL DEFAULT '',
+    remote_url TEXT NOT NULL DEFAULT '',
+    upload_status TEXT NOT NULL DEFAULT 'pending',
+    uploaded_at INTEGER NOT NULL DEFAULT 0,
+    download_count INTEGER NOT NULL DEFAULT 1,
+    first_completed_at INTEGER NOT NULL,
+    last_completed_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    extra_data TEXT
+);
+
+CREATE UNIQUE INDEX download_history_source_key_idx ON download_history(source_key);
+CREATE INDEX download_history_content_id_idx ON download_history(platform, content_id);
+CREATE INDEX download_history_content_hash_idx ON download_history(content_hash);
+CREATE INDEX download_history_completed_at_idx ON download_history(last_completed_at DESC);
+CREATE INDEX download_history_upload_status_idx ON download_history(upload_status, updated_at DESC);
+
+updateExisting:
+UPDATE download_history
+SET source_url = :source_url,
+    page_url = :page_url,
+    platform = :platform,
+    content_id = :content_id,
+    content_hash = :content_hash,
+    media_kind = :media_kind,
+    title = :title,
+    file_name = :file_name,
+    mime_type = :mime_type,
+    file_size = :file_size,
+    duration_ms = :duration_ms,
+    media_width = :media_width,
+    media_height = :media_height,
+    video_quality = :video_quality,
+    audio_language = :audio_language,
+    local_uri = :local_uri,
+    download_count = download_count + 1,
+    last_completed_at = :last_completed_at,
+    updated_at = :updated_at,
+    extra_data = :extra_data
+WHERE source_key = :source_key;
+
+insertIfAbsent:
+INSERT OR IGNORE INTO download_history(
+    source_key,
+    source_url,
+    page_url,
+    platform,
+    content_id,
+    content_hash,
+    media_kind,
+    title,
+    file_name,
+    mime_type,
+    file_size,
+    duration_ms,
+    media_width,
+    media_height,
+    video_quality,
+    audio_language,
+    local_uri,
+    server_id,
+    remote_url,
+    upload_status,
+    uploaded_at,
+    download_count,
+    first_completed_at,
+    last_completed_at,
+    created_at,
+    updated_at,
+    extra_data
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'pending', 0, 1, ?, ?, ?, ?, ?);
+
+selectBySourceKey:
+SELECT * FROM download_history
+WHERE source_key = :sourceKey
+LIMIT 1;
+
+selectByContent:
+SELECT * FROM download_history
+WHERE platform = :platform AND content_id = :contentId AND content_id != ''
+ORDER BY last_completed_at DESC
+LIMIT 1;
+
+selectRecent:
+SELECT * FROM download_history
+ORDER BY last_completed_at DESC
+LIMIT :limit OFFSET :offset;
+
+markUploaded:
+UPDATE download_history
+SET server_id = :serverId,
+    remote_url = :remoteUrl,
+    upload_status = 'uploaded',
+    uploaded_at = :uploadedAt,
+    updated_at = :uploadedAt
+WHERE source_key = :sourceKey;
