@@ -1,0 +1,55 @@
+-- 字段语义与 tasksq/VisitHistory.sq 完全一致；此迁移只为已有 v1 数据库创建新表。
+CREATE TABLE visit_history (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    record_key TEXT NOT NULL,
+    visit_type TEXT NOT NULL DEFAULT '',
+    target_type TEXT NOT NULL DEFAULT '',
+    target_id TEXT NOT NULL DEFAULT '',
+    target_uri TEXT NOT NULL DEFAULT '',
+    app_route TEXT NOT NULL DEFAULT '',
+    app_feature TEXT NOT NULL DEFAULT '',
+    app_module TEXT NOT NULL DEFAULT '',
+    source_uri TEXT NOT NULL DEFAULT '',
+    referrer_uri TEXT NOT NULL DEFAULT '',
+    parent_id TEXT NOT NULL DEFAULT '',
+    entry_method TEXT NOT NULL DEFAULT '',
+    navigation_action TEXT NOT NULL DEFAULT '',
+    scheme TEXT NOT NULL DEFAULT '',
+    host TEXT NOT NULL DEFAULT '',
+    path TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    content_type TEXT NOT NULL DEFAULT '',
+    content_id TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    subtitle TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    creator_name TEXT NOT NULL DEFAULT '',
+    thumbnail_uri TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
+    user_id TEXT NOT NULL DEFAULT '',
+    account_id TEXT NOT NULL DEFAULT '',
+    device_id TEXT NOT NULL DEFAULT '',
+    visit_status TEXT NOT NULL DEFAULT 'success',
+    status_code INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT NOT NULL DEFAULT '',
+    first_visited_at INTEGER NOT NULL,
+    last_visited_at INTEGER NOT NULL,
+    ended_at INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    visit_count INTEGER NOT NULL DEFAULT 1,
+    deleted_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    extra_data TEXT
+);
+
+CREATE UNIQUE INDEX visit_history_record_key_idx ON visit_history(record_key);
+CREATE INDEX visit_history_type_time_idx ON visit_history(visit_type, deleted_at, last_visited_at DESC);
+CREATE INDEX visit_history_target_time_idx ON visit_history(target_type, target_id, last_visited_at DESC);
+CREATE INDEX visit_history_host_time_idx ON visit_history(host, last_visited_at DESC);
+CREATE INDEX visit_history_route_time_idx ON visit_history(app_route, last_visited_at DESC);
+CREATE INDEX visit_history_feature_time_idx ON visit_history(app_feature, last_visited_at DESC);
+CREATE INDEX visit_history_session_time_idx ON visit_history(session_id, last_visited_at DESC);
+CREATE INDEX visit_history_user_time_idx ON visit_history(user_id, last_visited_at DESC);
+CREATE INDEX visit_history_content_idx ON visit_history(platform, content_id, last_visited_at DESC);
+CREATE INDEX visit_history_status_time_idx ON visit_history(visit_status, last_visited_at DESC);

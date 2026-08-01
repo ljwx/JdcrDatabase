@@ -1,0 +1,224 @@
+CREATE TABLE visit_history (
+    -- 数据库自增主键，仅用于内部关联，不作为跨端业务标识
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    -- 业务唯一键；相同键再次写入会更新记录并累加 visit_count
+    record_key TEXT NOT NULL,
+
+    -- 访问对象：既可表示网页，也可表示 App 页面、媒体、搜索结果或外部链接
+    -- 访问分类，例如 web_page、app_screen、media_detail、search_result
+    visit_type TEXT NOT NULL DEFAULT '',
+    -- 被访问对象的业务类型，例如 web_page、video、folder、route
+    target_type TEXT NOT NULL DEFAULT '',
+    -- 被访问对象在所属业务中的 ID；没有稳定 ID 时留空
+    target_id TEXT NOT NULL DEFAULT '',
+    -- 目标完整 URI；网页填 URL，本地媒体可填 content:// 或 file://
+    target_uri TEXT NOT NULL DEFAULT '',
+    -- App 内目标路由，例如 /media/detail；非 App 页面可留空
+    app_route TEXT NOT NULL DEFAULT '',
+    -- 所属功能，例如 webview、library、upload、settings
+    app_feature TEXT NOT NULL DEFAULT '',
+    -- 所属代码或产品模块，用于跨模块统计
+    app_module TEXT NOT NULL DEFAULT '',
+
+    -- 来源与导航上下文
+    -- 发起本次访问的页面或对象 URI
+    source_uri TEXT NOT NULL DEFAULT '',
+    -- HTTP Referer 或等价的上游页面 URI
+    referrer_uri TEXT NOT NULL DEFAULT '',
+    -- 父级业务对象 ID，例如媒体所属文件夹 ID
+    parent_id TEXT NOT NULL DEFAULT '',
+    -- 进入方式，例如 navigation、deep_link、notification、search、history
+    entry_method TEXT NOT NULL DEFAULT '',
+    -- 导航动作，例如 open、back、forward、redirect、replace
+    navigation_action TEXT NOT NULL DEFAULT '',
+
+    -- Web 与内容标识
+    -- URI scheme，例如 https、content、file
+    scheme TEXT NOT NULL DEFAULT '',
+    -- URI 主机名，不包含端口和路径
+    host TEXT NOT NULL DEFAULT '',
+    -- URI 路径，不包含 query 和 fragment
+    path TEXT NOT NULL DEFAULT '',
+    -- 内容所属平台或站点标识
+    platform TEXT NOT NULL DEFAULT '',
+    -- 平台内容类型，例如 video、article、profile
+    content_type TEXT NOT NULL DEFAULT '',
+    -- 内容在平台侧的稳定 ID
+    content_id TEXT NOT NULL DEFAULT '',
+
+    -- 展示字段
+    -- 访问记录主标题；浏览器场景通常为网页标题
+    title TEXT NOT NULL DEFAULT '',
+    -- 副标题或补充标题
+    subtitle TEXT NOT NULL DEFAULT '',
+    -- 内容摘要或页面描述
+    description TEXT NOT NULL DEFAULT '',
+    -- 作者、发布者或内容创建者名称
+    creator_name TEXT NOT NULL DEFAULT '',
+    -- 封面、缩略图或 favicon URI
+    thumbnail_uri TEXT NOT NULL DEFAULT '',
+
+    -- 会话与访问主体
+    -- 一次连续使用过程的会话 ID
+    session_id TEXT NOT NULL DEFAULT '',
+    -- App 业务用户 ID
+    user_id TEXT NOT NULL DEFAULT '',
+    -- 登录账号 ID；与 user_id 语义不同时使用
+    account_id TEXT NOT NULL DEFAULT '',
+    -- 设备匿名标识；不建议保存硬件序列号
+    device_id TEXT NOT NULL DEFAULT '',
+
+    -- 结果与错误
+    -- 访问结果，例如 success、failed、cancelled、blocked
+    visit_status TEXT NOT NULL DEFAULT 'success',
+    -- HTTP 状态码或业务结果码；0 表示未提供
+    status_code INTEGER NOT NULL DEFAULT 0,
+    -- 失败原因；成功时为空
+    error_message TEXT NOT NULL DEFAULT '',
+
+    -- 时间字段均为 Unix 毫秒；deleted_at = 0 表示有效
+    -- 该 record_key 第一次被访问的时间
+    first_visited_at INTEGER NOT NULL,
+    -- 最近一次访问时间，用于历史列表倒序展示
+    last_visited_at INTEGER NOT NULL,
+    -- 最近一次访问结束时间；0 表示未知或尚未结束
+    ended_at INTEGER NOT NULL DEFAULT 0,
+    -- 累计停留时长，单位毫秒
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    -- 相同 record_key 的累计访问次数
+    visit_count INTEGER NOT NULL DEFAULT 1,
+    -- 软删除时间；0 表示有效
+    deleted_at INTEGER NOT NULL DEFAULT 0,
+    -- 数据库记录创建时间
+    created_at INTEGER NOT NULL,
+    -- 数据库记录最近更新时间
+    updated_at INTEGER NOT NULL,
+
+    -- 低频、业务特有或未来扩展字段，使用 JSON 对象
+    extra_data TEXT
+);
+
+CREATE UNIQUE INDEX visit_history_record_key_idx ON visit_history(record_key);
+CREATE INDEX visit_history_type_time_idx ON visit_history(visit_type, deleted_at, last_visited_at DESC);
+CREATE INDEX visit_history_target_time_idx ON visit_history(target_type, target_id, last_visited_at DESC);
+CREATE INDEX visit_history_host_time_idx ON visit_history(host, last_visited_at DESC);
+CREATE INDEX visit_history_route_time_idx ON visit_history(app_route, last_visited_at DESC);
+CREATE INDEX visit_history_feature_time_idx ON visit_history(app_feature, last_visited_at DESC);
+CREATE INDEX visit_history_session_time_idx ON visit_history(session_id, last_visited_at DESC);
+CREATE INDEX visit_history_user_time_idx ON visit_history(user_id, last_visited_at DESC);
+CREATE INDEX visit_history_content_idx ON visit_history(platform, content_id, last_visited_at DESC);
+CREATE INDEX visit_history_status_time_idx ON visit_history(visit_status, last_visited_at DESC);
+
+updateExisting:
+UPDATE visit_history SET
+    visit_type = :visit_type,
+    target_type = :target_type,
+    target_id = :target_id,
+    target_uri = :target_uri,
+    app_route = :app_route,
+    app_feature = :app_feature,
+    app_module = :app_module,
+    source_uri = :source_uri,
+    referrer_uri = :referrer_uri,
+    parent_id = :parent_id,
+    entry_method = :entry_method,
+    navigation_action = :navigation_action,
+    scheme = :scheme,
+    host = :host,
+    path = :path,
+    platform = :platform,
+    content_type = :content_type,
+    content_id = :content_id,
+    title = :title,
+    subtitle = :subtitle,
+    description = :description,
+    creator_name = :creator_name,
+    thumbnail_uri = :thumbnail_uri,
+    session_id = :session_id,
+    user_id = :user_id,
+    account_id = :account_id,
+    device_id = :device_id,
+    visit_status = :visit_status,
+    status_code = :status_code,
+    error_message = :error_message,
+    last_visited_at = :last_visited_at,
+    ended_at = :ended_at,
+    duration_ms = duration_ms + :duration_ms,
+    visit_count = visit_count + 1,
+    deleted_at = 0,
+    updated_at = :updated_at,
+    extra_data = :extra_data
+WHERE record_key = :record_key;
+
+insertIfAbsent:
+INSERT OR IGNORE INTO visit_history(
+    record_key, visit_type, target_type, target_id, target_uri,
+    app_route, app_feature, app_module,
+    source_uri, referrer_uri, parent_id, entry_method, navigation_action,
+    scheme, host, path, platform, content_type, content_id,
+    title, subtitle, description, creator_name, thumbnail_uri,
+    session_id, user_id, account_id, device_id,
+    visit_status, status_code, error_message,
+    first_visited_at, last_visited_at, ended_at, duration_ms, visit_count,
+    deleted_at, created_at, updated_at, extra_data
+) VALUES (
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?
+);
+
+selectRecent:
+SELECT * FROM visit_history
+WHERE deleted_at = 0
+ORDER BY last_visited_at DESC
+LIMIT :limit OFFSET :offset;
+
+selectByVisitType:
+SELECT * FROM visit_history
+WHERE visit_type = :visitType AND deleted_at = 0
+ORDER BY last_visited_at DESC
+LIMIT :limit OFFSET :offset;
+
+searchByTitle:
+SELECT * FROM visit_history
+WHERE deleted_at = 0
+  AND (:visitType = '' OR visit_type = :visitType)
+  AND title LIKE '%' || :keyword || '%' COLLATE NOCASE
+ORDER BY last_visited_at DESC
+LIMIT :limit OFFSET :offset;
+
+selectByTimeRange:
+SELECT * FROM visit_history
+WHERE deleted_at = 0
+  AND last_visited_at >= :startTime
+  AND last_visited_at <= :endTime
+ORDER BY last_visited_at DESC
+LIMIT :limit OFFSET :offset;
+
+markEnded:
+UPDATE visit_history
+SET ended_at = :endedAt,
+    duration_ms = duration_ms + :additionalDurationMs,
+    updated_at = :endedAt
+WHERE record_key = :recordKey;
+
+softDeleteByVisitType:
+UPDATE visit_history
+SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE visit_type = :visitType AND deleted_at = 0;
+
+clearByVisitType:
+DELETE FROM visit_history WHERE visit_type = :visitType;
+
+clearAll:
+DELETE FROM visit_history;
+
+deleteOldRecords:
+DELETE FROM visit_history WHERE last_visited_at < :beforeTime;
+
+deleteRecordsOverLimit:
+DELETE FROM visit_history
+WHERE id NOT IN (
+    SELECT id FROM visit_history
+    ORDER BY last_visited_at DESC
+    LIMIT :limit
+);
