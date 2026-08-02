@@ -165,6 +165,19 @@ object JdcrDBFeatDownloadHistory {
         queries.selectByContent(platform, contentId).executeAsOneOrNull()?.toModel()
     }
 
+    fun queryByPageUrl(pageUrl: String): Result<JdcrDBDownloadHistory?> = runCatching {
+        val normalized = pageUrl.trim()
+        if (normalized.isBlank()) return@runCatching null
+        queries.selectByPageUrl(normalized).executeAsOneOrNull()?.toModel()
+            ?: queries.selectByPageUrl(normalized.trimEnd('/')).executeAsOneOrNull()?.toModel()
+    }
+
+    fun queryByExactTitle(title: String): Result<JdcrDBDownloadHistory?> = runCatching {
+        val normalized = title.trim()
+        if (normalized.isBlank()) return@runCatching null
+        queries.selectByExactTitle(normalized).executeAsOneOrNull()?.toModel()
+    }
+
     fun queryRecent(limit: Long, offset: Long): Result<List<JdcrDBDownloadHistory>> = runCatching {
         queries.selectRecent(limit, offset).executeAsList().map(Download_history::toModel)
     }
