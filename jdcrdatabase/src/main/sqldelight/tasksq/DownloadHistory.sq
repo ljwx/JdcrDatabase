@@ -2,6 +2,13 @@ CREATE TABLE download_history (
     -- 主键与来源标识
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     source_key TEXT NOT NULL,
+    -- 后台下载框架使用的稳定任务 ID；普通直链下载也生成同类 ID
+    download_id TEXT NOT NULL DEFAULT '',
+    -- 任务分类及父子关系，用于直链、离线分片、转码、导出等任务统一管理
+    task_type TEXT NOT NULL DEFAULT 'download',
+    task_group_id TEXT NOT NULL DEFAULT '',
+    parent_download_id TEXT NOT NULL DEFAULT '',
+    task_origin TEXT NOT NULL DEFAULT '',
     source_url TEXT NOT NULL,
     page_url TEXT NOT NULL DEFAULT '',
     page_host TEXT NOT NULL DEFAULT '',
@@ -35,6 +42,11 @@ CREATE TABLE download_history (
 
     -- 本地文件状态，deleted_at 为 0 表示未删除
     local_uri TEXT NOT NULL DEFAULT '',
+    destination_uri TEXT NOT NULL DEFAULT '',
+    temporary_uri TEXT NOT NULL DEFAULT '',
+    cache_key TEXT NOT NULL DEFAULT '',
+    -- 下载引擎可选的断点恢复信息；不应存放 Cookie 等敏感数据
+    resume_data TEXT NOT NULL DEFAULT '',
     deleted_at INTEGER NOT NULL DEFAULT 0,
 
     -- 服务端同步状态
@@ -43,16 +55,43 @@ CREATE TABLE download_history (
     upload_status TEXT NOT NULL DEFAULT 'pending',
     uploaded_at INTEGER NOT NULL DEFAULT 0,
 
+    -- HTTP 响应和缓存协商信息；请求头只放脱敏后的 JSON
+    request_method TEXT NOT NULL DEFAULT 'GET',
+    request_headers TEXT NOT NULL DEFAULT '',
+    response_code INTEGER NOT NULL DEFAULT 0,
+    etag TEXT NOT NULL DEFAULT '',
+    last_modified TEXT NOT NULL DEFAULT '',
+    accept_ranges INTEGER NOT NULL DEFAULT 0,
+
     -- 下载状态与失败信息
     download_status TEXT NOT NULL DEFAULT 'completed',
     downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+    -- 服务端声明或下载框架报告的总字节数，未知时为 0
+    total_bytes INTEGER NOT NULL DEFAULT 0,
     error_message TEXT NOT NULL DEFAULT '',
+    -- 机器可读错误码及异常类型，便于区分网络、解析和转码错误
+    error_code TEXT NOT NULL DEFAULT '',
+    error_type TEXT NOT NULL DEFAULT '',
     retry_count INTEGER NOT NULL DEFAULT 0,
     download_count INTEGER NOT NULL DEFAULT 1,
+    -- 最近一次实际发起或重试下载的时间
+    last_attempt_at INTEGER NOT NULL DEFAULT 0,
+    -- 调度约束和执行器标识
+    network_constraint TEXT NOT NULL DEFAULT 'any',
+    allow_metered INTEGER NOT NULL DEFAULT 1,
+    requires_charging INTEGER NOT NULL DEFAULT 0,
+    priority INTEGER NOT NULL DEFAULT 0,
+    worker_id TEXT NOT NULL DEFAULT '',
+    state_reason TEXT NOT NULL DEFAULT '',
 
     -- 时间字段均使用 Unix 毫秒时间戳
     first_completed_at INTEGER NOT NULL,
     last_completed_at INTEGER NOT NULL,
+    queued_at INTEGER NOT NULL DEFAULT 0,
+    started_at INTEGER NOT NULL DEFAULT 0,
+    paused_at INTEGER NOT NULL DEFAULT 0,
+    failed_at INTEGER NOT NULL DEFAULT 0,
+    last_progress_at INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
 
@@ -61,6 +100,8 @@ CREATE TABLE download_history (
 );
 
 CREATE UNIQUE INDEX download_history_source_key_idx ON download_history(source_key);
+CREATE INDEX download_history_download_id_idx ON download_history(download_id);
+CREATE INDEX download_history_task_group_idx ON download_history(task_group_id, updated_at DESC);
 CREATE INDEX download_history_content_id_idx ON download_history(platform, content_id);
 CREATE INDEX download_history_content_hash_idx ON download_history(content_hash);
 CREATE INDEX download_history_completed_at_idx ON download_history(last_completed_at DESC);
@@ -72,6 +113,11 @@ CREATE INDEX download_history_deleted_at_idx ON download_history(deleted_at, las
 updateExisting:
 UPDATE download_history
 SET source_url = :source_url,
+    download_id = :download_id,
+    task_type = :task_type,
+    task_group_id = :task_group_id,
+    parent_download_id = :parent_download_id,
+    task_origin = :task_origin,
     page_url = :page_url,
     page_host = :page_host,
     platform = :platform,
@@ -96,13 +142,38 @@ SET source_url = :source_url,
     audio_language = :audio_language,
     audio_codec = :audio_codec,
     local_uri = :local_uri,
+    destination_uri = :destination_uri,
+    temporary_uri = :temporary_uri,
+    cache_key = :cache_key,
+    resume_data = :resume_data,
     deleted_at = :deleted_at,
+    request_method = :request_method,
+    request_headers = :request_headers,
+    response_code = :response_code,
+    etag = :etag,
+    last_modified = :last_modified,
+    accept_ranges = :accept_ranges,
     download_status = :download_status,
     downloaded_bytes = :downloaded_bytes,
+    total_bytes = :total_bytes,
     error_message = :error_message,
+    error_code = :error_code,
+    error_type = :error_type,
     retry_count = :retry_count,
-    download_count = download_count + 1,
+    download_count = :download_count,
+    last_attempt_at = :last_attempt_at,
+    network_constraint = :network_constraint,
+    allow_metered = :allow_metered,
+    requires_charging = :requires_charging,
+    priority = :priority,
+    worker_id = :worker_id,
+    state_reason = :state_reason,
     last_completed_at = :last_completed_at,
+    queued_at = :queued_at,
+    started_at = :started_at,
+    paused_at = :paused_at,
+    failed_at = :failed_at,
+    last_progress_at = :last_progress_at,
     updated_at = :updated_at,
     extra_data = :extra_data
 WHERE source_key = :source_key;
@@ -110,6 +181,11 @@ WHERE source_key = :source_key;
 insertIfAbsent:
 INSERT OR IGNORE INTO download_history(
     source_key,
+    download_id,
+    task_type,
+    task_group_id,
+    parent_download_id,
+    task_origin,
     source_url,
     page_url,
     page_host,
@@ -135,27 +211,76 @@ INSERT OR IGNORE INTO download_history(
     audio_language,
     audio_codec,
     local_uri,
+    destination_uri,
+    temporary_uri,
+    cache_key,
+    resume_data,
     deleted_at,
     server_id,
     remote_url,
     upload_status,
     uploaded_at,
+    request_method,
+    request_headers,
+    response_code,
+    etag,
+    last_modified,
+    accept_ranges,
     download_status,
     downloaded_bytes,
+    total_bytes,
     error_message,
+    error_code,
+    error_type,
     retry_count,
     download_count,
+    last_attempt_at,
+    network_constraint,
+    allow_metered,
+    requires_charging,
+    priority,
+    worker_id,
+    state_reason,
     first_completed_at,
     last_completed_at,
+    queued_at,
+    started_at,
+    paused_at,
+    failed_at,
+    last_progress_at,
     created_at,
     updated_at,
     extra_data
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'pending', 0, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?);
+) VALUES (
+    :source_key, :download_id, :task_type, :task_group_id, :parent_download_id, :task_origin,
+    :source_url, :page_url, :page_host, :platform, :content_id, :content_hash,
+    :media_kind, :title, :creator_name, :thumbnail_url, :published_at,
+    :file_name, :mime_type, :container_format, :file_size, :duration_ms, :bitrate,
+    :media_width, :media_height, :video_quality, :video_codec, :frame_rate, :audio_language, :audio_codec,
+    :local_uri, :destination_uri, :temporary_uri, :cache_key, :resume_data, :deleted_at,
+    '', '', 'pending', 0,
+    :request_method, :request_headers, :response_code, :etag, :last_modified, :accept_ranges,
+    :download_status, :downloaded_bytes, :total_bytes, :error_message, :error_code, :error_type,
+    :retry_count, 1, :last_attempt_at,
+    :network_constraint, :allow_metered, :requires_charging, :priority, :worker_id, :state_reason,
+    :first_completed_at, :last_completed_at, :queued_at, :started_at, :paused_at, :failed_at,
+    :last_progress_at, :created_at, :updated_at, :extra_data
+);
 
 selectBySourceKey:
 SELECT * FROM download_history
 WHERE source_key = :sourceKey
 LIMIT 1;
+
+selectByDownloadId:
+SELECT * FROM download_history
+WHERE download_id = :downloadId AND download_id != ''
+LIMIT 1;
+
+selectUnfinished:
+SELECT * FROM download_history
+WHERE deleted_at = 0 AND download_status != 'completed'
+ORDER BY updated_at DESC;
 
 selectByContent:
 SELECT * FROM download_history
@@ -190,7 +315,10 @@ updateDownloadProgress:
 UPDATE download_history
 SET download_status = :downloadStatus,
     downloaded_bytes = :downloadedBytes,
+    total_bytes = :totalBytes,
     error_message = '',
+    error_code = '',
+    error_type = '',
     updated_at = :updatedAt
 WHERE source_key = :sourceKey;
 
@@ -198,7 +326,10 @@ markDownloadCompleted:
 UPDATE download_history
 SET download_status = 'completed',
     downloaded_bytes = :downloadedBytes,
+    total_bytes = :totalBytes,
     error_message = '',
+    error_code = '',
+    error_type = '',
     last_completed_at = :completedAt,
     updated_at = :completedAt
 WHERE source_key = :sourceKey;
@@ -207,6 +338,8 @@ markDownloadFailed:
 UPDATE download_history
 SET download_status = 'failed',
     error_message = :errorMessage,
+    error_code = :errorCode,
+    error_type = :errorType,
     updated_at = :updatedAt
 WHERE source_key = :sourceKey;
 
@@ -214,7 +347,10 @@ retryDownload:
 UPDATE download_history
 SET download_status = 'pending',
     error_message = '',
+    error_code = '',
+    error_type = '',
     retry_count = retry_count + 1,
+    last_attempt_at = :updatedAt,
     updated_at = :updatedAt
 WHERE source_key = :sourceKey;
 

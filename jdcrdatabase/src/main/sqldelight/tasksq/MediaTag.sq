@@ -1,0 +1,72 @@
+-- 多维可控标签：同一媒体可挂多个 namespace/tag，支持重叠筛选。
+-- 选项词表见 JdcrMediaCatalog，不要随意写入未定义 tag。
+CREATE TABLE media_tag (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    media_uuid TEXT NOT NULL,
+    -- 维度，如 topic / subject / coding_topic / movie_genre
+    namespace TEXT NOT NULL,
+    -- 维度内标签值，如 cooking / kotlin / action
+    tag TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX media_tag_unique_idx ON media_tag(media_uuid, namespace, tag);
+CREATE INDEX media_tag_media_idx ON media_tag(media_uuid);
+CREATE INDEX media_tag_lookup_idx ON media_tag(namespace, tag, media_uuid);
+
+insertIfAbsent:
+INSERT OR IGNORE INTO media_tag(
+    media_uuid,
+    namespace,
+    tag,
+    created_at,
+    updated_at
+) VALUES (?, ?, ?, ?, ?);
+
+deleteByMediaAndTag:
+DELETE FROM media_tag
+WHERE media_uuid = :mediaUuid
+  AND namespace = :namespace
+  AND tag = :tag;
+
+deleteByMediaAndNamespace:
+DELETE FROM media_tag
+WHERE media_uuid = :mediaUuid
+  AND namespace = :namespace;
+
+deleteByMedia:
+DELETE FROM media_tag
+WHERE media_uuid = :mediaUuid;
+
+selectByMedia:
+SELECT * FROM media_tag
+WHERE media_uuid = :mediaUuid
+ORDER BY namespace ASC, tag ASC;
+
+selectByMediaAndNamespace:
+SELECT * FROM media_tag
+WHERE media_uuid = :mediaUuid
+  AND namespace = :namespace
+ORDER BY tag ASC;
+
+selectMediaUuidByTag:
+SELECT media_uuid FROM media_tag
+WHERE namespace = :namespace
+  AND tag = :tag
+ORDER BY media_uuid ASC
+LIMIT :limit OFFSET :offset;
+
+selectMediaByTag:
+SELECT m.* FROM media_list m
+INNER JOIN media_tag t ON t.media_uuid = m.uuid
+WHERE t.namespace = :namespace
+  AND t.tag = :tag
+  AND m.status = 0
+ORDER BY m.create_time DESC
+LIMIT :limit OFFSET :offset;
+
+countByTag:
+SELECT COUNT(*) FROM media_tag
+WHERE namespace = :namespace
+  AND tag = :tag;

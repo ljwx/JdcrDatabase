@@ -47,6 +47,20 @@ object JdcrDBFeatMedia {
                     mimetype = payload.mimeType,
                     media_type = payload.mediaType,
                     source_from = payload.sourceFrom,
+                    page_url = payload.pageUrl,
+                    page_host = payload.pageHost,
+                    platform = payload.platform,
+                    content_id = payload.contentId,
+                    download_id = payload.downloadId,
+                    privacy = payload.privacy,
+                    media_form = payload.mediaForm,
+                    user_rating = payload.userRating,
+                    rated_at = payload.ratedAt,
+                    favorite_at = payload.favoriteAt,
+                    last_played_at = payload.lastPlayedAt,
+                    watch_progress_ms = payload.watchProgressMs,
+                    recommend_enabled = payload.recommendEnabled,
+                    series_id = payload.seriesId,
                     media_level = payload.mediaLevel,
                     actor = payload.actor,
                     publish_date = payload.publishDate,
@@ -62,11 +76,6 @@ object JdcrDBFeatMedia {
                     source_created_time = payload.sourceCreatedAt,
                     create_time = payload.createTime,
                     update_time = payload.updateTime,
-                    category = payload.category,
-                    category_child = payload.categoryChild,
-                    tag_root = payload.tagRoot,
-                    tag_main = payload.tagMain,
-                    tag_sub = payload.tagSub,
                     author = payload.author,
                     status = payload.status,
                     play_count = payload.playCount,
@@ -83,6 +92,20 @@ object JdcrDBFeatMedia {
                     mimetype = payload.mimeType,
                     media_type = payload.mediaType,
                     source_from = payload.sourceFrom,
+                    page_url = payload.pageUrl,
+                    page_host = payload.pageHost,
+                    platform = payload.platform,
+                    content_id = payload.contentId,
+                    download_id = payload.downloadId,
+                    privacy = payload.privacy,
+                    media_form = payload.mediaForm,
+                    user_rating = payload.userRating,
+                    rated_at = payload.ratedAt,
+                    favorite_at = payload.favoriteAt,
+                    last_played_at = payload.lastPlayedAt,
+                    watch_progress_ms = payload.watchProgressMs,
+                    recommend_enabled = payload.recommendEnabled,
+                    series_id = payload.seriesId,
                     media_level = payload.mediaLevel,
                     actor = payload.actor,
                     publish_date = payload.publishDate,
@@ -98,11 +121,6 @@ object JdcrDBFeatMedia {
                     source_created_time = payload.sourceCreatedAt,
                     create_time = payload.createTime,
                     update_time = payload.updateTime,
-                    category = payload.category,
-                    category_child = payload.categoryChild,
-                    tag_root = payload.tagRoot,
-                    tag_main = payload.tagMain,
-                    tag_sub = payload.tagSub,
                     author = payload.author,
                     status = payload.status,
                     play_count = payload.playCount,
@@ -129,6 +147,20 @@ object JdcrDBFeatMedia {
                         mimetype = payload.mimeType,
                         media_type = payload.mediaType,
                         source_from = payload.sourceFrom,
+                        page_url = payload.pageUrl,
+                        page_host = payload.pageHost,
+                        platform = payload.platform,
+                        content_id = payload.contentId,
+                        download_id = payload.downloadId,
+                        privacy = payload.privacy,
+                        media_form = payload.mediaForm,
+                        user_rating = payload.userRating,
+                        rated_at = payload.ratedAt,
+                        favorite_at = payload.favoriteAt,
+                        last_played_at = payload.lastPlayedAt,
+                        watch_progress_ms = payload.watchProgressMs,
+                        recommend_enabled = payload.recommendEnabled,
+                        series_id = payload.seriesId,
                         media_level = payload.mediaLevel,
                         actor = payload.actor,
                         publish_date = payload.publishDate,
@@ -144,12 +176,7 @@ object JdcrDBFeatMedia {
                         source_created_time = payload.sourceCreatedAt,
                         create_time = payload.createTime,
                         update_time = payload.updateTime,
-                        category = payload.category,
-                        category_child = payload.categoryChild,
-                        tag_root = payload.tagRoot,
-                        tag_main = payload.tagMain,
-                        tag_sub = payload.tagSub,
-                        author = payload.author,
+                                            author = payload.author,
                         status = payload.status,
                         play_count = payload.playCount,
                         like_count = payload.likeCount,
@@ -165,6 +192,20 @@ object JdcrDBFeatMedia {
                         mimetype = payload.mimeType,
                         media_type = payload.mediaType,
                         source_from = payload.sourceFrom,
+                        page_url = payload.pageUrl,
+                        page_host = payload.pageHost,
+                        platform = payload.platform,
+                        content_id = payload.contentId,
+                        download_id = payload.downloadId,
+                        privacy = payload.privacy,
+                        media_form = payload.mediaForm,
+                        user_rating = payload.userRating,
+                        rated_at = payload.ratedAt,
+                        favorite_at = payload.favoriteAt,
+                        last_played_at = payload.lastPlayedAt,
+                        watch_progress_ms = payload.watchProgressMs,
+                        recommend_enabled = payload.recommendEnabled,
+                        series_id = payload.seriesId,
                         media_level = payload.mediaLevel,
                         actor = payload.actor,
                         publish_date = payload.publishDate,
@@ -180,12 +221,7 @@ object JdcrDBFeatMedia {
                         source_created_time = payload.sourceCreatedAt,
                         create_time = payload.createTime,
                         update_time = payload.updateTime,
-                        category = payload.category,
-                        category_child = payload.categoryChild,
-                        tag_root = payload.tagRoot,
-                        tag_main = payload.tagMain,
-                        tag_sub = payload.tagSub,
-                        author = payload.author,
+                                            author = payload.author,
                         status = payload.status,
                         play_count = payload.playCount,
                         like_count = payload.likeCount,
@@ -300,6 +336,20 @@ object JdcrDBFeatMedia {
             mimetype = payload.mimeType,
             media_type = payload.mediaType,
             source_from = payload.sourceFrom,
+            page_url = "",
+            page_host = "",
+            platform = "",
+            content_id = "",
+            download_id = "",
+            privacy = JdcrMediaCatalog.Privacy.PUBLIC,
+            media_form = "",
+            user_rating = 0.0,
+            rated_at = 0L,
+            favorite_at = 0L,
+            last_played_at = 0L,
+            watch_progress_ms = 0L,
+            recommend_enabled = 1L,
+            series_id = "",
             media_level = 0L,
             actor = null,
             publish_date = null,
@@ -315,11 +365,6 @@ object JdcrDBFeatMedia {
             source_created_time = payload.sourceCreatedAt,
             create_time = payload.sourceCreatedAt,
             update_time = payload.scannedAt,
-            category = "",
-            category_child = "",
-            tag_root = "",
-            tag_main = "",
-            tag_sub = "",
             author = null,
             status = 0L,
             play_count = 0L,
@@ -359,29 +404,139 @@ object JdcrDBFeatMedia {
         queries.countByMediaType(mediaType).executeAsOne()
     }
 
-    fun queryByCategory(category: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        runCatching {
-            queries.selectByCategory(category, limit, offset).executeAsList()
-        }
 
-    fun queryByTagRoot(tagRoot: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        runCatching {
-            queries.selectByTagRoot(tagRoot, limit, offset).executeAsList()
-        }
 
-    fun queryByTagMain(tagMain: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        runCatching {
-            queries.selectByTagMain(tagMain, limit, offset).executeAsList()
-        }
 
-    fun queryByTagSub(tagSub: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        runCatching {
-            queries.selectByTagSub(tagSub, limit, offset).executeAsList()
-        }
 
     fun queryBySourceFrom(sourceFrom: String, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
             queries.selectBySourceFrom(sourceFrom, limit, offset).executeAsList()
+        }
+
+    fun queryByPrivacy(privacy: String, limit: Long, offset: Long): Result<List<Media_list>> =
+        runCatching {
+            queries.selectByPrivacy(privacy, limit, offset).executeAsList()
+        }
+
+    fun queryByMediaForm(mediaForm: String, limit: Long, offset: Long): Result<List<Media_list>> =
+        runCatching {
+            queries.selectByMediaForm(mediaForm, limit, offset).executeAsList()
+        }
+
+    fun queryByPlatform(platform: String, limit: Long, offset: Long): Result<List<Media_list>> =
+        runCatching {
+            queries.selectByPlatform(platform, limit, offset).executeAsList()
+        }
+
+    fun queryByPageHost(pageHost: String, limit: Long, offset: Long): Result<List<Media_list>> =
+        runCatching {
+            queries.selectByPageHost(pageHost, limit, offset).executeAsList()
+        }
+
+    fun queryByMinRating(minRating: Double, limit: Long, offset: Long): Result<List<Media_list>> =
+        runCatching {
+            queries.selectByMinRating(minRating, limit, offset).executeAsList()
+        }
+
+    suspend fun updateRating(
+        uuid: String,
+        userRating: Double,
+        ratedAt: Long = System.currentTimeMillis(),
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        require(userRating in 0.0..10.0) { "评分必须在 0~10" }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.updateRating(userRating, ratedAt, uuid)
+        }
+    }
+
+    suspend fun updatePrivacy(
+        uuid: String,
+        privacy: String,
+        updatedAt: Long = System.currentTimeMillis(),
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        require(privacy == JdcrMediaCatalog.Privacy.PUBLIC || privacy == JdcrMediaCatalog.Privacy.PRIVATE) {
+            "privacy 仅支持 public/private"
+        }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.updatePrivacy(privacy, updatedAt, uuid)
+        }
+    }
+
+    suspend fun updateMediaForm(
+        uuid: String,
+        mediaForm: String,
+        updatedAt: Long = System.currentTimeMillis(),
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        require(
+            mediaForm.isEmpty() ||
+                JdcrMediaCatalog.MediaForm.all.any { it.key == mediaForm }
+        ) { "未收录的 media_form: $mediaForm" }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.updateMediaForm(mediaForm, updatedAt, uuid)
+        }
+    }
+
+    suspend fun updateWatchProgress(
+        uuid: String,
+        watchProgressMs: Long,
+        playedAt: Long = System.currentTimeMillis(),
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        require(watchProgressMs >= 0L) { "watchProgressMs 不能为负数" }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.updateWatchProgress(watchProgressMs, playedAt, uuid)
+        }
+    }
+
+    suspend fun markFavorite(
+        uuid: String,
+        favoriteAt: Long = System.currentTimeMillis(),
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.markFavorite(favoriteAt, uuid)
+        }
+    }
+
+    suspend fun clearFavorite(
+        uuid: String,
+        updatedAt: Long = System.currentTimeMillis(),
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.clearFavorite(updatedAt, uuid)
+        }
+    }
+
+    suspend fun setRecommendEnabled(
+        uuid: String,
+        enabled: Boolean,
+        updatedAt: Long = System.currentTimeMillis(),
+    ): Result<Unit> = runCatching {
+        require(uuid.isNotBlank()) { "uuid 不能为空" }
+        JdcrDatabaseHelper.withWriteTransaction {
+            queries.setRecommendEnabled(if (enabled) 1L else 0L, updatedAt, uuid)
+        }
+    }
+
+    fun queryFavorites(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        queries.selectFavorites(limit, offset).executeAsList()
+    }
+
+    fun queryUnfinished(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        queries.selectUnfinished(limit, offset).executeAsList()
+    }
+
+    fun queryRecommendPool(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        queries.selectRecommendPool(limit, offset).executeAsList()
+    }
+
+    fun queryBySeriesId(seriesId: String, limit: Long, offset: Long): Result<List<Media_list>> =
+        runCatching {
+            queries.selectBySeriesId(seriesId, limit, offset).executeAsList()
         }
 
     fun queryByMediaLevel(mediaLevel: Long, limit: Long, offset: Long): Result<List<Media_list>> =
@@ -389,21 +544,6 @@ object JdcrDBFeatMedia {
             queries.selectByMediaLevel(mediaLevel, limit, offset).executeAsList()
         }
 
-    fun queryByTagMainSourceLevel(
-        tagMain: String,
-        sourceFrom: String,
-        mediaLevel: Long,
-        limit: Long,
-        offset: Long
-    ): Result<List<Media_list>> = runCatching {
-        queries.selectByTagMainSourceLevel(
-            tagMain = tagMain,
-            sourceFrom = sourceFrom,
-            mediaLevel = mediaLevel,
-            limit = limit,
-            offset = offset
-        ).executeAsList()
-    }
 
     fun queryRandomByRoundTarget(roundTarget: Long): Result<Media_list?> = runCatching {
         queries.selectRandomByRoundTarget(roundTarget = roundTarget).executeAsOneOrNull()
@@ -445,7 +585,10 @@ object JdcrDBFeatMedia {
 
     suspend fun hardDelete(uuid: String): Result<Unit> = runCatching {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteByUuid(uuid) }
+        JdcrDatabaseHelper.withWriteTransaction {
+            JdcrDatabaseHelper.db.mediaTagQueries.deleteByMedia(uuid)
+            queries.deleteByUuid(uuid)
+        }
     }
 
     suspend fun hardDeleteBatch(uuids: Collection<String>): Result<Int> = runCatching {
@@ -453,7 +596,11 @@ object JdcrDBFeatMedia {
         require(distinctUuids.none(String::isBlank)) { "uuid 不能为空" }
         if (distinctUuids.isEmpty()) return@runCatching 0
         JdcrDatabaseHelper.withWriteTransaction {
-            distinctUuids.forEach(queries::deleteByUuid)
+            val tagQueries = JdcrDatabaseHelper.db.mediaTagQueries
+            distinctUuids.forEach { uuid ->
+                tagQueries.deleteByMedia(uuid)
+                queries.deleteByUuid(uuid)
+            }
             distinctUuids.size
         }
     }
