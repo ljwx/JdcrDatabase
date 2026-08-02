@@ -1,38 +1,89 @@
 CREATE TABLE media_list (
+    -- 行主键；业务侧请用 uuid，不要依赖自增 id
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    -- 业务唯一 ID，跨设备/重扫时稳定标识同一媒体
     uuid TEXT NOT NULL,
+
+    -- 本地文件信息
     file_name TEXT NOT NULL,
     file_path TEXT NOT NULL,
     file_size INTEGER NOT NULL,
+    -- 扩展名，不含点，如 mp4
     file_suffix TEXT NOT NULL,
+    -- MIME，如 video/mp4；与 media_type 不同
     mimetype TEXT NOT NULL,
+    -- 业务媒体大类，如 video / audio / image
     media_type TEXT NOT NULL DEFAULT '',
+    -- 入库来源粗分，如 local / download / remote；细粒度网页信息见下方溯源字段
     source_from TEXT NOT NULL DEFAULT '',
+
+    -- 网页下载溯源；本地扫描文件可留空
+    -- 原始页面完整 URL
+    page_url TEXT NOT NULL DEFAULT '',
+    -- 页面主机名，小写，便于按站点筛选，如 www.example.com
+    page_host TEXT NOT NULL DEFAULT '',
+    -- 内容平台标识，见 JdcrMediaCatalog.Platform；普通网站填 web，具体站点写 page_host
+    platform TEXT NOT NULL DEFAULT '',
+    -- 平台内作品/资源 ID，配合 platform 定位同一内容
+    content_id TEXT NOT NULL DEFAULT '',
+    -- 关联 download_history.download_id；非下载入库可留空
+    download_id TEXT NOT NULL DEFAULT '',
+
+    -- 隐私：public / private，见 JdcrMediaCatalog.Privacy
+    privacy TEXT NOT NULL DEFAULT 'public',
+    -- 内容形态单选，如 movie / tutorial / cooking，见 JdcrMediaCatalog.MediaForm
+    media_form TEXT NOT NULL DEFAULT '',
+    -- 用户评分 0~10；0 且 rated_at=0 表示未评分。简介用 description
+    user_rating REAL NOT NULL DEFAULT 0,
+    rated_at INTEGER NOT NULL DEFAULT 0,
+    -- 收藏时间；0 表示未收藏，自推荐可优先
+    favorite_at INTEGER NOT NULL DEFAULT 0,
+    -- 最近播放时间；0 表示从未播放
+    last_played_at INTEGER NOT NULL DEFAULT 0,
+    -- 观看进度毫秒，用于续播和“未看完”推荐
+    watch_progress_ms INTEGER NOT NULL DEFAULT 0,
+    -- 1=进入自推荐池，0=排除（不想再推）
+    recommend_enabled INTEGER NOT NULL DEFAULT 1,
+    -- 系列/合集 ID，同系列可一起推荐；无则空串
+    series_id TEXT NOT NULL DEFAULT '',
+
+    -- 内容分级或质量档位，业务自定义枚举数值
     media_level INTEGER NOT NULL DEFAULT 0,
+    -- 出演/角色等；创作者见 author
     actor TEXT,
+    -- 内容发布时间，文本格式由业务约定
     publish_date TEXT,
     product_company TEXT,
     title TEXT,
     sub_title TEXT,
     description TEXT,
+    -- 本地封面路径，不是远程缩略图 URL
     cover_path TEXT,
+
+    -- 媒体技术参数
     duration_ms INTEGER NOT NULL DEFAULT 0,
     media_width INTEGER NOT NULL DEFAULT 0,
     media_height INTEGER NOT NULL DEFAULT 0,
+    -- 旋转角度，单位度
     media_rotation INTEGER NOT NULL DEFAULT 0,
+
+    -- 时间均为 Unix 毫秒
+    -- 源文件创建/拍摄时间；未知为 0
     source_created_time INTEGER NOT NULL DEFAULT 0,
+    -- 本表首次入库时间
     create_time INTEGER NOT NULL,
+    -- 本行最近更新时间
     update_time INTEGER NOT NULL,
-    category TEXT NOT NULL DEFAULT '',
-    category_child TEXT NOT NULL DEFAULT '',
-    tag_root TEXT NOT NULL DEFAULT '',
-    tag_main TEXT NOT NULL DEFAULT '',
-    tag_sub TEXT NOT NULL DEFAULT '',
+
+    -- 作者/UP 主/频道名；与 actor 不同
     author TEXT,
-    status INTEGER NOT NULL DEFAULT 0, -- 0:正常 1:不可用/删除
+
+    -- 0:正常 1:不可用/软删除
+    status INTEGER NOT NULL DEFAULT 0,
     play_count INTEGER NOT NULL DEFAULT 0,
     like_count INTEGER NOT NULL DEFAULT 0,
     collect_count INTEGER NOT NULL DEFAULT 0,
+    -- 播放排序权重，越大越优先；与 play_count 无关
     play_weight INTEGER NOT NULL DEFAULT 0
 );
 
@@ -41,17 +92,20 @@ CREATE UNIQUE INDEX media_list_uuid_idx ON media_list(uuid);
 CREATE UNIQUE INDEX media_list_path_idx ON media_list(file_path);
 
 -- 关键步骤：组合索引优化分类查询和状态查询，提升分页加载速度
-CREATE INDEX media_list_category_time_idx ON media_list(category, status, create_time DESC);
 CREATE INDEX media_list_status_time_idx ON media_list(status, create_time DESC);
 CREATE INDEX media_list_type_time_idx ON media_list(media_type, status, create_time DESC);
-CREATE INDEX media_list_tag_root_time_idx ON media_list(tag_root, status, create_time DESC);
-CREATE INDEX media_list_tag_main_time_idx ON media_list(tag_main, status, create_time DESC);
-CREATE INDEX media_list_tag_sub_time_idx ON media_list(tag_sub, status, create_time DESC);
 CREATE INDEX media_list_source_from_time_idx ON media_list(source_from, status, create_time DESC);
+CREATE INDEX media_list_page_host_time_idx ON media_list(page_host, status, create_time DESC);
+CREATE INDEX media_list_content_id_idx ON media_list(platform, content_id);
+CREATE INDEX media_list_download_id_idx ON media_list(download_id);
+CREATE INDEX media_list_privacy_time_idx ON media_list(privacy, status, create_time DESC);
+CREATE INDEX media_list_media_form_time_idx ON media_list(media_form, status, create_time DESC);
+CREATE INDEX media_list_rating_idx ON media_list(user_rating DESC, rated_at DESC);
+CREATE INDEX media_list_favorite_idx ON media_list(favorite_at DESC);
+CREATE INDEX media_list_last_played_idx ON media_list(last_played_at DESC);
+CREATE INDEX media_list_recommend_idx ON media_list(recommend_enabled, status, play_weight DESC, user_rating DESC);
+CREATE INDEX media_list_series_idx ON media_list(series_id, status, create_time DESC);
 CREATE INDEX media_list_media_level_time_idx ON media_list(media_level, status, create_time DESC);
--- 关键步骤：多条件联合筛选的组合索引
-CREATE INDEX media_list_main_source_level_time_idx
-ON media_list(tag_main, source_from, media_level, status, create_time DESC);
 -- 关键步骤：随机轮播场景使用 status + play_count，快速筛选“本轮未播放”数据
 CREATE INDEX media_list_status_play_count_idx ON media_list(status, play_count);
 
@@ -66,6 +120,20 @@ INSERT OR IGNORE INTO media_list(
     mimetype,
     media_type,
     source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
     media_level,
     actor,
     publish_date,
@@ -81,11 +149,6 @@ INSERT OR IGNORE INTO media_list(
     source_created_time,
     create_time,
     update_time,
-    category,
-    category_child,
-    tag_root,
-    tag_main,
-    tag_sub,
     author,
     status,
     play_count,
@@ -93,7 +156,7 @@ INSERT OR IGNORE INTO media_list(
     collect_count,
     play_weight
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateMediaByUuid:
 -- uuid 已存在时更新，保持原行 id 不变
@@ -105,6 +168,20 @@ SET file_name = :file_name,
     mimetype = :mimetype,
     media_type = :media_type,
     source_from = :source_from,
+    page_url = :page_url,
+    page_host = :page_host,
+    platform = :platform,
+    content_id = :content_id,
+    download_id = :download_id,
+    privacy = :privacy,
+    media_form = :media_form,
+    user_rating = :user_rating,
+    rated_at = :rated_at,
+    favorite_at = :favorite_at,
+    last_played_at = :last_played_at,
+    watch_progress_ms = :watch_progress_ms,
+    recommend_enabled = :recommend_enabled,
+    series_id = :series_id,
     media_level = :media_level,
     actor = :actor,
     publish_date = :publish_date,
@@ -120,11 +197,6 @@ SET file_name = :file_name,
     source_created_time = :source_created_time,
     create_time = :create_time,
     update_time = :update_time,
-    category = :category,
-    category_child = :category_child,
-    tag_root = :tag_root,
-    tag_main = :tag_main,
-    tag_sub = :tag_sub,
     author = :author,
     status = :status,
     play_count = :play_count,
@@ -154,15 +226,150 @@ WHERE file_path = :filePath;
 
 selectByUuid:
 -- 唯一主业务键查询
-SELECT * FROM media_list
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
 WHERE uuid = :uuid;
 
 selectByPath:
-SELECT * FROM media_list
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
 WHERE file_path = :filePath;
 
 selectByMediaType:
-SELECT * FROM media_list
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
 WHERE media_type = :mediaType AND status = 0
 ORDER BY create_time DESC
 LIMIT :limit OFFSET :offset;
@@ -175,61 +382,665 @@ countByMediaType:
 SELECT COUNT(*) FROM media_list
 WHERE media_type = :mediaType AND status = 0;
 
-selectByCategory:
--- 分类列表页查询：只返回有效数据(status=0)，并按时间倒序分页
-SELECT * FROM media_list
-WHERE category = :category AND status = 0
-ORDER BY create_time DESC
-LIMIT :limit OFFSET :offset;
-
-selectByTagRoot:
--- 按一级标签查询
-SELECT * FROM media_list
-WHERE tag_root = :tagRoot AND status = 0
-ORDER BY create_time DESC
-LIMIT :limit OFFSET :offset;
-
-selectByTagMain:
--- 按二级标签查询
-SELECT * FROM media_list
-WHERE tag_main = :tagMain AND status = 0
-ORDER BY create_time DESC
-LIMIT :limit OFFSET :offset;
-
-selectByTagSub:
--- 按三级标签查询
-SELECT * FROM media_list
-WHERE tag_sub = :tagSub AND status = 0
-ORDER BY create_time DESC
-LIMIT :limit OFFSET :offset;
-
 selectBySourceFrom:
 -- 按来源查询（例如 local / remote / download）
-SELECT * FROM media_list
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
 WHERE source_from = :sourceFrom AND status = 0
 ORDER BY create_time DESC
 LIMIT :limit OFFSET :offset;
 
-selectByMediaLevel:
--- 按媒体等级查询
-SELECT * FROM media_list
-WHERE media_level = :mediaLevel AND status = 0
+selectByPrivacy:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE privacy = :privacy AND status = 0
 ORDER BY create_time DESC
 LIMIT :limit OFFSET :offset;
 
-selectByTagMainSourceLevel:
--- 组合条件查询：主标签 + 来源 + 等级
-SELECT * FROM media_list
-WHERE tag_main = :tagMain
-  AND source_from = :sourceFrom
-  AND media_level = :mediaLevel
-  AND status = 0
+selectByMediaForm:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE media_form = :mediaForm AND media_form != '' AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectByPlatform:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE platform = :platform AND platform != '' AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectByPageHost:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE page_host = :pageHost AND page_host != '' AND status = 0
+ORDER BY create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectByMinRating:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE rated_at > 0 AND user_rating >= :minRating AND status = 0
+ORDER BY user_rating DESC, rated_at DESC
+LIMIT :limit OFFSET :offset;
+
+updateRating:
+UPDATE media_list
+SET user_rating = :userRating,
+    rated_at = :ratedAt,
+    update_time = :ratedAt
+WHERE uuid = :uuid;
+
+updatePrivacy:
+UPDATE media_list
+SET privacy = :privacy,
+    update_time = :updatedAt
+WHERE uuid = :uuid;
+
+updateMediaForm:
+UPDATE media_list
+SET media_form = :mediaForm,
+    update_time = :updatedAt
+WHERE uuid = :uuid;
+
+updateWatchProgress:
+UPDATE media_list
+SET watch_progress_ms = :watchProgressMs,
+    last_played_at = :playedAt,
+    update_time = :playedAt
+WHERE uuid = :uuid;
+
+markFavorite:
+UPDATE media_list
+SET favorite_at = :favoriteAt,
+    update_time = :favoriteAt
+WHERE uuid = :uuid;
+
+clearFavorite:
+UPDATE media_list
+SET favorite_at = 0,
+    update_time = :updatedAt
+WHERE uuid = :uuid;
+
+setRecommendEnabled:
+UPDATE media_list
+SET recommend_enabled = :recommendEnabled,
+    update_time = :updatedAt
+WHERE uuid = :uuid;
+
+selectFavorites:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE favorite_at > 0 AND status = 0
+ORDER BY favorite_at DESC
+LIMIT :limit OFFSET :offset;
+
+selectUnfinished:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE status = 0
+  AND watch_progress_ms > 0
+  AND (duration_ms = 0 OR watch_progress_ms < duration_ms)
+ORDER BY last_played_at DESC
+LIMIT :limit OFFSET :offset;
+
+selectRecommendPool:
+-- 自推荐候选池：有效、可推荐；按权重/评分/收藏优先
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE status = 0
+  AND recommend_enabled = 1
+ORDER BY play_weight DESC, favorite_at DESC, user_rating DESC, last_played_at ASC, create_time DESC
+LIMIT :limit OFFSET :offset;
+
+selectBySeriesId:
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE series_id = :seriesId AND series_id != '' AND status = 0
+ORDER BY create_time ASC
+LIMIT :limit OFFSET :offset;
+
+selectByMediaLevel:
+-- 按媒体等级查询
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
+WHERE media_level = :mediaLevel AND status = 0
 ORDER BY create_time DESC
 LIMIT :limit OFFSET :offset;
 
 selectAllValid:
 -- 全部有效媒体列表（分页）
-SELECT * FROM media_list
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
 WHERE status = 0
 ORDER BY create_time DESC
 LIMIT :limit OFFSET :offset;
@@ -248,14 +1059,104 @@ WHERE uuid = :uuid;
 
 selectRandomByRoundTarget:
 -- 按轮次阈值随机挑选：例如 roundTarget=1 表示挑 play_count<1 的未播项
-SELECT * FROM media_list
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
 WHERE status = 0 AND play_count < :roundTarget
 ORDER BY RANDOM()
 LIMIT 1;
 
 selectRandomLeastPlayed:
 -- 兜底随机：按最小播放次数优先，并在同层里随机
-SELECT * FROM media_list
+SELECT
+    id,
+    uuid,
+    file_name,
+    file_path,
+    file_size,
+    file_suffix,
+    mimetype,
+    media_type,
+    source_from,
+    page_url,
+    page_host,
+    platform,
+    content_id,
+    download_id,
+    privacy,
+    media_form,
+    user_rating,
+    rated_at,
+    favorite_at,
+    last_played_at,
+    watch_progress_ms,
+    recommend_enabled,
+    series_id,
+    media_level,
+    actor,
+    publish_date,
+    product_company,
+    title,
+    sub_title,
+    description,
+    cover_path,
+    duration_ms,
+    media_width,
+    media_height,
+    media_rotation,
+    source_created_time,
+    create_time,
+    update_time,
+    author,
+    status,
+    play_count,
+    like_count,
+    collect_count,
+    play_weight
+FROM media_list
 WHERE status = 0
 ORDER BY play_count ASC, RANDOM()
 LIMIT 1;

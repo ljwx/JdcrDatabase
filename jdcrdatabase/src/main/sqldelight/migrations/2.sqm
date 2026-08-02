@@ -1,0 +1,74 @@
+ALTER TABLE download_history ADD COLUMN download_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN task_type TEXT NOT NULL DEFAULT 'download';
+ALTER TABLE download_history ADD COLUMN task_group_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN parent_download_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN task_origin TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN total_bytes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN error_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN error_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN last_attempt_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN destination_uri TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN temporary_uri TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN cache_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN resume_data TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN request_method TEXT NOT NULL DEFAULT 'GET';
+ALTER TABLE download_history ADD COLUMN request_headers TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN response_code INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN etag TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN last_modified TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN accept_ranges INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN network_constraint TEXT NOT NULL DEFAULT 'any';
+ALTER TABLE download_history ADD COLUMN allow_metered INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE download_history ADD COLUMN requires_charging INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN worker_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN state_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN queued_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN started_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN paused_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN failed_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN last_progress_at INTEGER NOT NULL DEFAULT 0;
+
+CREATE INDEX download_history_download_id_idx ON download_history(download_id);
+CREATE INDEX download_history_task_group_idx ON download_history(task_group_id, updated_at DESC);
+
+ALTER TABLE media_list ADD COLUMN page_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE media_list ADD COLUMN page_host TEXT NOT NULL DEFAULT '';
+ALTER TABLE media_list ADD COLUMN platform TEXT NOT NULL DEFAULT '';
+ALTER TABLE media_list ADD COLUMN content_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE media_list ADD COLUMN download_id TEXT NOT NULL DEFAULT '';
+
+CREATE INDEX media_list_page_host_time_idx ON media_list(page_host, status, create_time DESC);
+CREATE INDEX media_list_content_id_idx ON media_list(platform, content_id);
+CREATE INDEX media_list_download_id_idx ON media_list(download_id);
+
+ALTER TABLE media_list ADD COLUMN privacy TEXT NOT NULL DEFAULT 'public';
+ALTER TABLE media_list ADD COLUMN media_form TEXT NOT NULL DEFAULT '';
+ALTER TABLE media_list ADD COLUMN user_rating REAL NOT NULL DEFAULT 0;
+ALTER TABLE media_list ADD COLUMN rated_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_list ADD COLUMN favorite_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_list ADD COLUMN last_played_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_list ADD COLUMN watch_progress_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_list ADD COLUMN recommend_enabled INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE media_list ADD COLUMN series_id TEXT NOT NULL DEFAULT '';
+
+CREATE INDEX media_list_privacy_time_idx ON media_list(privacy, status, create_time DESC);
+CREATE INDEX media_list_media_form_time_idx ON media_list(media_form, status, create_time DESC);
+CREATE INDEX media_list_rating_idx ON media_list(user_rating DESC, rated_at DESC);
+CREATE INDEX media_list_favorite_idx ON media_list(favorite_at DESC);
+CREATE INDEX media_list_last_played_idx ON media_list(last_played_at DESC);
+CREATE INDEX media_list_recommend_idx ON media_list(recommend_enabled, status, play_weight DESC, user_rating DESC);
+CREATE INDEX media_list_series_idx ON media_list(series_id, status, create_time DESC);
+
+CREATE TABLE media_tag (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    media_uuid TEXT NOT NULL,
+    namespace TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX media_tag_unique_idx ON media_tag(media_uuid, namespace, tag);
+CREATE INDEX media_tag_media_idx ON media_tag(media_uuid);
+CREATE INDEX media_tag_lookup_idx ON media_tag(namespace, tag, media_uuid);

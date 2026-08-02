@@ -1,0 +1,212 @@
+-- v3 -> v4：重建 media_list / download_history，纠正 ALTER 加列后的物理列顺序。
+-- SQLDelight 的 SELECT 映射按 .sq 声明顺序读 Cursor；列顺序错位会导致非空字段读到 null 并 NPE。
+
+CREATE TABLE media_list__new (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    file_suffix TEXT NOT NULL,
+    mimetype TEXT NOT NULL,
+    media_type TEXT NOT NULL DEFAULT '',
+    source_from TEXT NOT NULL DEFAULT '',
+    page_url TEXT NOT NULL DEFAULT '',
+    page_host TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    content_id TEXT NOT NULL DEFAULT '',
+    download_id TEXT NOT NULL DEFAULT '',
+    privacy TEXT NOT NULL DEFAULT 'public',
+    media_form TEXT NOT NULL DEFAULT '',
+    user_rating REAL NOT NULL DEFAULT 0,
+    rated_at INTEGER NOT NULL DEFAULT 0,
+    favorite_at INTEGER NOT NULL DEFAULT 0,
+    last_played_at INTEGER NOT NULL DEFAULT 0,
+    watch_progress_ms INTEGER NOT NULL DEFAULT 0,
+    recommend_enabled INTEGER NOT NULL DEFAULT 1,
+    series_id TEXT NOT NULL DEFAULT '',
+    media_level INTEGER NOT NULL DEFAULT 0,
+    actor TEXT,
+    publish_date TEXT,
+    product_company TEXT,
+    title TEXT,
+    sub_title TEXT,
+    description TEXT,
+    cover_path TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    media_rotation INTEGER NOT NULL DEFAULT 0,
+    source_created_time INTEGER NOT NULL DEFAULT 0,
+    create_time INTEGER NOT NULL,
+    update_time INTEGER NOT NULL,
+    author TEXT,
+    status INTEGER NOT NULL DEFAULT 0,
+    play_count INTEGER NOT NULL DEFAULT 0,
+    like_count INTEGER NOT NULL DEFAULT 0,
+    collect_count INTEGER NOT NULL DEFAULT 0,
+    play_weight INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT INTO media_list__new (
+    id, uuid, file_name, file_path, file_size, file_suffix, mimetype, media_type, source_from,
+    page_url, page_host, platform, content_id, download_id, privacy, media_form, user_rating, rated_at,
+    favorite_at, last_played_at, watch_progress_ms, recommend_enabled, series_id, media_level, actor,
+    publish_date, product_company, title, sub_title, description, cover_path, duration_ms, media_width,
+    media_height, media_rotation, source_created_time, create_time, update_time, author, status,
+    play_count, like_count, collect_count, play_weight
+)
+SELECT
+    id, uuid, file_name, file_path, file_size, file_suffix, mimetype, media_type, source_from,
+    IFNULL(page_url, ''), IFNULL(page_host, ''), IFNULL(platform, ''), IFNULL(content_id, ''), IFNULL(download_id, ''),
+    IFNULL(privacy, 'public'), IFNULL(media_form, ''), IFNULL(user_rating, 0), IFNULL(rated_at, 0),
+    IFNULL(favorite_at, 0), IFNULL(last_played_at, 0), IFNULL(watch_progress_ms, 0), IFNULL(recommend_enabled, 1),
+    IFNULL(series_id, ''), media_level, actor, publish_date, product_company, title, sub_title, description,
+    cover_path, duration_ms, media_width, media_height, media_rotation, source_created_time, create_time,
+    update_time, author, status, play_count, like_count, collect_count, play_weight
+FROM media_list;
+
+DROP TABLE media_list;
+ALTER TABLE media_list__new RENAME TO media_list;
+
+CREATE UNIQUE INDEX media_list_uuid_idx ON media_list(uuid);
+CREATE UNIQUE INDEX media_list_path_idx ON media_list(file_path);
+CREATE INDEX media_list_status_time_idx ON media_list(status, create_time DESC);
+CREATE INDEX media_list_type_time_idx ON media_list(media_type, status, create_time DESC);
+CREATE INDEX media_list_source_from_time_idx ON media_list(source_from, status, create_time DESC);
+CREATE INDEX media_list_page_host_time_idx ON media_list(page_host, status, create_time DESC);
+CREATE INDEX media_list_content_id_idx ON media_list(platform, content_id);
+CREATE INDEX media_list_download_id_idx ON media_list(download_id);
+CREATE INDEX media_list_privacy_time_idx ON media_list(privacy, status, create_time DESC);
+CREATE INDEX media_list_media_form_time_idx ON media_list(media_form, status, create_time DESC);
+CREATE INDEX media_list_rating_idx ON media_list(user_rating DESC, rated_at DESC);
+CREATE INDEX media_list_favorite_idx ON media_list(favorite_at DESC);
+CREATE INDEX media_list_last_played_idx ON media_list(last_played_at DESC);
+CREATE INDEX media_list_recommend_idx ON media_list(recommend_enabled, status, play_weight DESC, user_rating DESC);
+CREATE INDEX media_list_series_idx ON media_list(series_id, status, create_time DESC);
+CREATE INDEX media_list_media_level_time_idx ON media_list(media_level, status, create_time DESC);
+CREATE INDEX media_list_status_play_count_idx ON media_list(status, play_count);
+
+CREATE TABLE download_history__new (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    source_key TEXT NOT NULL,
+    download_id TEXT NOT NULL DEFAULT '',
+    task_type TEXT NOT NULL DEFAULT 'download',
+    task_group_id TEXT NOT NULL DEFAULT '',
+    parent_download_id TEXT NOT NULL DEFAULT '',
+    task_origin TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL,
+    page_url TEXT NOT NULL DEFAULT '',
+    page_host TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    content_id TEXT NOT NULL DEFAULT '',
+    content_hash TEXT NOT NULL DEFAULT '',
+    media_kind TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    creator_name TEXT NOT NULL DEFAULT '',
+    thumbnail_url TEXT NOT NULL DEFAULT '',
+    published_at INTEGER NOT NULL DEFAULT 0,
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT '',
+    container_format TEXT NOT NULL DEFAULT '',
+    file_size INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    video_quality TEXT NOT NULL DEFAULT '',
+    video_codec TEXT NOT NULL DEFAULT '',
+    frame_rate REAL NOT NULL DEFAULT 0,
+    audio_language TEXT NOT NULL DEFAULT '',
+    audio_codec TEXT NOT NULL DEFAULT '',
+    local_uri TEXT NOT NULL DEFAULT '',
+    destination_uri TEXT NOT NULL DEFAULT '',
+    temporary_uri TEXT NOT NULL DEFAULT '',
+    cache_key TEXT NOT NULL DEFAULT '',
+    resume_data TEXT NOT NULL DEFAULT '',
+    deleted_at INTEGER NOT NULL DEFAULT 0,
+    server_id TEXT NOT NULL DEFAULT '',
+    remote_url TEXT NOT NULL DEFAULT '',
+    upload_status TEXT NOT NULL DEFAULT 'pending',
+    uploaded_at INTEGER NOT NULL DEFAULT 0,
+    request_method TEXT NOT NULL DEFAULT 'GET',
+    request_headers TEXT NOT NULL DEFAULT '',
+    response_code INTEGER NOT NULL DEFAULT 0,
+    etag TEXT NOT NULL DEFAULT '',
+    last_modified TEXT NOT NULL DEFAULT '',
+    accept_ranges INTEGER NOT NULL DEFAULT 0,
+    download_status TEXT NOT NULL DEFAULT 'completed',
+    downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT NOT NULL DEFAULT '',
+    error_code TEXT NOT NULL DEFAULT '',
+    error_type TEXT NOT NULL DEFAULT '',
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    download_count INTEGER NOT NULL DEFAULT 1,
+    last_attempt_at INTEGER NOT NULL DEFAULT 0,
+    network_constraint TEXT NOT NULL DEFAULT 'any',
+    allow_metered INTEGER NOT NULL DEFAULT 1,
+    requires_charging INTEGER NOT NULL DEFAULT 0,
+    priority INTEGER NOT NULL DEFAULT 0,
+    worker_id TEXT NOT NULL DEFAULT '',
+    state_reason TEXT NOT NULL DEFAULT '',
+    first_completed_at INTEGER NOT NULL,
+    last_completed_at INTEGER NOT NULL,
+    queued_at INTEGER NOT NULL DEFAULT 0,
+    started_at INTEGER NOT NULL DEFAULT 0,
+    paused_at INTEGER NOT NULL DEFAULT 0,
+    failed_at INTEGER NOT NULL DEFAULT 0,
+    last_progress_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    extra_data TEXT
+);
+
+INSERT INTO download_history__new (
+    id, source_key, download_id, task_type, task_group_id, parent_download_id, task_origin, source_url,
+    page_url, page_host, platform, content_id, content_hash, media_kind, title, creator_name, thumbnail_url,
+    published_at, file_name, mime_type, container_format, file_size, duration_ms, bitrate, media_width,
+    media_height, video_quality, video_codec, frame_rate, audio_language, audio_codec, local_uri,
+    destination_uri, temporary_uri, cache_key, resume_data, deleted_at, server_id, remote_url, upload_status,
+    uploaded_at, request_method, request_headers, response_code, etag, last_modified, accept_ranges,
+    download_status, downloaded_bytes, total_bytes, error_message, error_code, error_type, retry_count,
+    download_count, last_attempt_at, network_constraint, allow_metered, requires_charging, priority,
+    worker_id, state_reason, first_completed_at, last_completed_at, queued_at, started_at, paused_at,
+    failed_at, last_progress_at, created_at, updated_at, extra_data
+)
+SELECT
+    id, source_key,
+    IFNULL(download_id, ''), IFNULL(task_type, 'download'), IFNULL(task_group_id, ''),
+    IFNULL(parent_download_id, ''), IFNULL(task_origin, ''),
+    source_url, page_url, IFNULL(page_host, ''), platform, content_id, content_hash, media_kind, title,
+    IFNULL(creator_name, ''), IFNULL(thumbnail_url, ''), IFNULL(published_at, 0),
+    file_name, mime_type, IFNULL(container_format, ''), file_size, duration_ms, IFNULL(bitrate, 0),
+    media_width, media_height, video_quality, IFNULL(video_codec, ''), IFNULL(frame_rate, 0),
+    audio_language, IFNULL(audio_codec, ''), local_uri,
+    IFNULL(destination_uri, ''), IFNULL(temporary_uri, ''), IFNULL(cache_key, ''), IFNULL(resume_data, ''),
+    IFNULL(deleted_at, 0), server_id, remote_url, upload_status, uploaded_at,
+    IFNULL(request_method, 'GET'), IFNULL(request_headers, ''), IFNULL(response_code, 0),
+    IFNULL(etag, ''), IFNULL(last_modified, ''), IFNULL(accept_ranges, 0),
+    IFNULL(download_status, 'completed'), IFNULL(downloaded_bytes, 0), IFNULL(total_bytes, 0),
+    IFNULL(error_message, ''), IFNULL(error_code, ''), IFNULL(error_type, ''), IFNULL(retry_count, 0),
+    download_count, IFNULL(last_attempt_at, 0), IFNULL(network_constraint, 'any'),
+    IFNULL(allow_metered, 1), IFNULL(requires_charging, 0), IFNULL(priority, 0),
+    IFNULL(worker_id, ''), IFNULL(state_reason, ''),
+    first_completed_at, last_completed_at, IFNULL(queued_at, 0), IFNULL(started_at, 0),
+    IFNULL(paused_at, 0), IFNULL(failed_at, 0), IFNULL(last_progress_at, 0),
+    created_at, updated_at, extra_data
+FROM download_history;
+
+DROP TABLE download_history;
+ALTER TABLE download_history__new RENAME TO download_history;
+
+CREATE UNIQUE INDEX download_history_source_key_idx ON download_history(source_key);
+CREATE INDEX download_history_download_id_idx ON download_history(download_id);
+CREATE INDEX download_history_task_group_idx ON download_history(task_group_id, updated_at DESC);
+CREATE INDEX download_history_content_id_idx ON download_history(platform, content_id);
+CREATE INDEX download_history_content_hash_idx ON download_history(content_hash);
+CREATE INDEX download_history_completed_at_idx ON download_history(last_completed_at DESC);
+CREATE INDEX download_history_upload_status_idx ON download_history(upload_status, updated_at DESC);
+CREATE INDEX download_history_page_host_idx ON download_history(page_host, last_completed_at DESC);
+CREATE INDEX download_history_download_status_idx ON download_history(download_status, updated_at DESC);
+CREATE INDEX download_history_deleted_at_idx ON download_history(deleted_at, last_completed_at DESC);

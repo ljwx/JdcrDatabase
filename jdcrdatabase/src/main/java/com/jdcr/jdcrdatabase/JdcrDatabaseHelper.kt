@@ -34,8 +34,39 @@ internal object JdcrDatabaseHelper {
             context = JdcrAppUtils.getAppContext(),
             name = DB_NAME,
             callback = object : AndroidSqliteDriver.Callback(JdcrDatabase.Schema) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    super.onCreate(db)
+                    JdcrDatabaseLog.i("database created, schema=${JdcrDatabase.Schema.version}")
+                    JdcrSchemaPatch.apply(db)
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                    JdcrDatabaseLog.i("database upgrade $oldVersion -> $newVersion")
+                    runCatching {
+                        super.onUpgrade(db, oldVersion, newVersion)
+                    }.onFailure { error ->
+                        JdcrDatabaseLog.e(
+                            "sqldelight migrate failed $oldVersion->$newVersion, try schema patch",
+                            error,
+                        )
+                    }
+                    // 幂等补丁：即使部分 ADD COLUMN 已在旧库存在，也能继续补齐缺列
+                    JdcrSchemaPatch.apply(db)
+                    JdcrDatabaseLog.i("database upgrade finished $oldVersion -> $newVersion")
+                }
+
+                override fun onCorruption(db: SupportSQLiteDatabase) {
+                    JdcrDatabaseLog.e(
+                        "database corrupted: ${db.path}. default handler may recreate empty db",
+                        null,
+                    )
+                    super.onCorruption(db)
+                }
+
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
+                    // 打开时再幂等补一次，覆盖“版本已升但列未补齐”的中间态
+                    JdcrSchemaPatch.apply(db)
                     // 关键步骤：WAL + NORMAL 在移动端可兼顾并发和落盘性能
                     db.query("PRAGMA journal_mode=WAL").use { /* no-op */ }
                     db.execSQL("PRAGMA synchronous=NORMAL;")

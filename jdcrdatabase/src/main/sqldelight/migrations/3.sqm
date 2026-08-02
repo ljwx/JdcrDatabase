@@ -1,0 +1,24 @@
+-- v2 -> v3：补齐 download_history 在早期版本缺失、但当前 .sq 已有的列。
+-- 这些列曾只改过 .sq、未写入迁移，旧库升级后会缺列导致读写失败。
+
+ALTER TABLE download_history ADD COLUMN page_host TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN creator_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN thumbnail_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN published_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN container_format TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN bitrate INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN video_codec TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN frame_rate REAL NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN audio_codec TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN download_status TEXT NOT NULL DEFAULT 'completed';
+ALTER TABLE download_history ADD COLUMN downloaded_bytes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE download_history ADD COLUMN error_message TEXT NOT NULL DEFAULT '';
+ALTER TABLE download_history ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;
+
+CREATE INDEX download_history_page_host_idx
+ON download_history(page_host, last_completed_at DESC);
+CREATE INDEX download_history_download_status_idx
+ON download_history(download_status, updated_at DESC);
+CREATE INDEX download_history_deleted_at_idx
+ON download_history(deleted_at, last_completed_at DESC);
