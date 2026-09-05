@@ -1,0 +1,109 @@
+CREATE TABLE media_user_state (
+    user_scope TEXT NOT NULL DEFAULT 'local',
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    user_rating REAL NOT NULL DEFAULT 0,
+    rated_at INTEGER NOT NULL DEFAULT 0,
+    favorite_at INTEGER NOT NULL DEFAULT 0,
+    last_played_at INTEGER NOT NULL DEFAULT 0,
+    watch_progress_ms INTEGER NOT NULL DEFAULT 0,
+    recommend_enabled INTEGER NOT NULL DEFAULT 1,
+    play_count INTEGER NOT NULL DEFAULT 0,
+    like_count INTEGER NOT NULL DEFAULT 0,
+    collect_count INTEGER NOT NULL DEFAULT 0,
+    play_weight REAL NOT NULL DEFAULT 0,
+    completed_count INTEGER NOT NULL DEFAULT 0,
+    hidden_at INTEGER NOT NULL DEFAULT 0,
+    personal_tags_json TEXT NOT NULL DEFAULT '[]',
+    note TEXT,
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(user_scope, media_uuid)
+);
+
+CREATE INDEX media_user_state_recent_idx ON media_user_state(user_scope, last_played_at DESC);
+CREATE INDEX media_user_state_favorite_idx ON media_user_state(user_scope, favorite_at DESC);
+CREATE INDEX media_user_state_rating_idx ON media_user_state(user_scope, user_rating DESC, rated_at DESC);
+
+insertUserStateIfAbsent:
+INSERT OR IGNORE INTO media_user_state(
+    user_scope, media_uuid, user_rating, rated_at, favorite_at, last_played_at,
+    watch_progress_ms, recommend_enabled, play_count, like_count, collect_count,
+    play_weight, completed_count, hidden_at, personal_tags_json, note, extension_json,
+    updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateUserState:
+UPDATE media_user_state
+SET user_rating = :user_rating,
+    rated_at = :rated_at,
+    favorite_at = :favorite_at,
+    last_played_at = :last_played_at,
+    watch_progress_ms = :watch_progress_ms,
+    recommend_enabled = :recommend_enabled,
+    play_count = :play_count,
+    like_count = :like_count,
+    collect_count = :collect_count,
+    play_weight = :play_weight,
+    completed_count = :completed_count,
+    hidden_at = :hidden_at,
+    personal_tags_json = :personal_tags_json,
+    note = :note,
+    extension_json = :extension_json,
+    updated_at = :updated_at
+WHERE user_scope = :user_scope AND media_uuid = :media_uuid;
+
+selectUserState:
+SELECT * FROM media_user_state
+WHERE user_scope = :userScope AND media_uuid = :mediaUuid;
+
+selectUserStates:
+SELECT * FROM media_user_state
+WHERE user_scope = :userScope AND media_uuid IN :mediaUuids;
+
+selectAllUserStatesForMediaUuids:
+SELECT * FROM media_user_state
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, user_scope;
+
+selectUserScopes:
+SELECT user_scope FROM media_user_state
+UNION
+SELECT user_scope FROM media_playback_history
+ORDER BY user_scope;
+
+selectFavoriteUserStates:
+SELECT * FROM media_user_state
+WHERE user_scope = :userScope AND favorite_at > 0
+ORDER BY favorite_at DESC
+LIMIT :limit OFFSET :offset;
+
+selectRecentUserStates:
+SELECT * FROM media_user_state
+WHERE user_scope = :userScope AND last_played_at > 0
+ORDER BY last_played_at DESC
+LIMIT :limit OFFSET :offset;
+
+selectUnfinishedUserStates:
+SELECT s.*
+FROM media_user_state s
+JOIN media_list m ON m.uuid = s.media_uuid
+WHERE s.user_scope = :userScope
+  AND m.status = 0
+  AND s.watch_progress_ms > 0
+  AND (m.duration_ms = 0 OR s.watch_progress_ms < m.duration_ms)
+ORDER BY s.last_played_at DESC
+LIMIT :limit OFFSET :offset;
+
+selectRatedUserStates:
+SELECT * FROM media_user_state
+WHERE user_scope = :userScope AND rated_at > 0
+ORDER BY rated_at DESC
+LIMIT :limit OFFSET :offset;
+
+deleteUserState:
+DELETE FROM media_user_state
+WHERE user_scope = :userScope AND media_uuid = :mediaUuid;
+
+deleteAllUserStates:
+DELETE FROM media_user_state WHERE media_uuid = :mediaUuid;

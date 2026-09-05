@@ -1,0 +1,129 @@
+CREATE TABLE media_collection (
+    collection_id TEXT NOT NULL PRIMARY KEY,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    sort_title TEXT,
+    original_title TEXT,
+    release_year INTEGER,
+    provider TEXT,
+    external_id TEXT,
+    cover_url TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_collection_lookup_idx ON media_collection(kind, provider, external_id);
+CREATE INDEX media_collection_owner_idx ON media_collection(owner_scope, kind, sort_title);
+
+CREATE TABLE media_collection_item (
+    collection_id TEXT NOT NULL REFERENCES media_collection(collection_id) ON DELETE CASCADE,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'item',
+    season_number INTEGER,
+    episode_number INTEGER,
+    disc_number INTEGER,
+    track_number INTEGER,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY(collection_id, media_uuid, role)
+);
+
+CREATE INDEX media_collection_item_media_idx ON media_collection_item(media_uuid);
+
+insertCollectionIfAbsent:
+INSERT OR IGNORE INTO media_collection(
+    collection_id, owner_scope, kind, title, sort_title, original_title, release_year,
+    provider, external_id, cover_url, metadata_json, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateCollection:
+UPDATE media_collection
+SET owner_scope = :owner_scope,
+    kind = :kind,
+    title = :title,
+    sort_title = :sort_title,
+    original_title = :original_title,
+    release_year = :release_year,
+    provider = :provider,
+    external_id = :external_id,
+    cover_url = :cover_url,
+    metadata_json = :metadata_json,
+    created_at = :created_at,
+    updated_at = :updated_at
+WHERE collection_id = :collection_id;
+
+selectCollection:
+SELECT * FROM media_collection WHERE collection_id = :collectionId;
+
+selectCollections:
+SELECT * FROM media_collection
+WHERE (:ownerScope = '' OR owner_scope = :ownerScope)
+  AND (:kind = '' OR kind = :kind)
+ORDER BY sort_title COLLATE NOCASE, title COLLATE NOCASE
+LIMIT :limit OFFSET :offset;
+
+selectCollectionsForMedia:
+SELECT c.*
+FROM media_collection c
+JOIN media_collection_item i ON i.collection_id = c.collection_id
+WHERE i.media_uuid = :mediaUuid
+ORDER BY c.kind, c.sort_title COLLATE NOCASE, c.title COLLATE NOCASE;
+
+selectCollectionsForMediaUuids:
+SELECT c.*
+FROM media_collection c
+WHERE EXISTS (
+    SELECT 1 FROM media_collection_item i
+    WHERE i.collection_id = c.collection_id AND i.media_uuid IN :mediaUuids
+)
+ORDER BY c.kind, c.sort_title COLLATE NOCASE, c.title COLLATE NOCASE;
+
+deleteCollection:
+DELETE FROM media_collection WHERE collection_id = :collectionId;
+
+insertCollectionItemIfAbsent:
+INSERT OR IGNORE INTO media_collection_item(
+    collection_id, media_uuid, role, season_number, episode_number, disc_number,
+    track_number, sort_order, metadata_json
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateCollectionItem:
+UPDATE media_collection_item
+SET season_number = :season_number,
+    episode_number = :episode_number,
+    disc_number = :disc_number,
+    track_number = :track_number,
+    sort_order = :sort_order,
+    metadata_json = :metadata_json
+WHERE collection_id = :collection_id
+  AND media_uuid = :media_uuid
+  AND role = :role;
+
+selectCollectionItems:
+SELECT * FROM media_collection_item
+WHERE collection_id = :collectionId
+ORDER BY sort_order, season_number, episode_number, disc_number, track_number;
+
+selectCollectionItemsForMedia:
+SELECT * FROM media_collection_item
+WHERE media_uuid = :mediaUuid
+ORDER BY collection_id, role;
+
+selectCollectionItemsForMediaUuids:
+SELECT * FROM media_collection_item
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, collection_id, role;
+
+deleteCollectionItem:
+DELETE FROM media_collection_item
+WHERE collection_id = :collectionId AND media_uuid = :mediaUuid AND role = :role;
+
+deleteCollectionItems:
+DELETE FROM media_collection_item WHERE collection_id = :collectionId;
+
+deleteCollectionItemsForMedia:
+DELETE FROM media_collection_item WHERE media_uuid = :mediaUuid;

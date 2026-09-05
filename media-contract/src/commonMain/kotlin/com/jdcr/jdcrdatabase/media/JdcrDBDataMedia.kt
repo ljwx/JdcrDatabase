@@ -1,5 +1,8 @@
 package com.jdcr.jdcrdatabase.media
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class JdcrDBDataMedia(
     // 业务唯一 ID，稳定标识同一媒体
     val uuid: String,
@@ -59,7 +62,7 @@ data class JdcrDBDataMedia(
     val mediaRotation: Long = 0L,
     // 源文件创建时间；本表入库时间为 createTime
     val sourceCreatedAt: Long = 0L,
-    val createTime: Long = System.currentTimeMillis(),
+    val createTime: Long = currentTimeMillis(),
     val updateTime: Long = createTime,
     // 作者/UP 主；与 actor 不同
     val author: String? = null,
@@ -69,5 +72,37 @@ data class JdcrDBDataMedia(
     val likeCount: Long = 0L,
     val collectCount: Long = 0L,
     // 播放排序权重；与 playCount 无关
-    val playWeight: Long = 0L
+    val playWeight: Long = 0L,
+
+    // Extensible file/provenance profile. Kept outside media_list by schema v6.
+    val rootId: String = "",
+    val relativePath: String = "",
+    val identityName: String = "",
+    val identitySource: String = "",
+    val identityUpdatedAt: Long = 0L,
+    val sourceKey: String = "",
+    val sourceUrl: String = "",
+    val creatorName: String = "",
+    val contentHash: String = "",
+    val thumbnailUrl: String = "",
+    val publishedAt: Long = 0L,
+    val bitrate: Long = 0L,
+    val videoQuality: String = "",
+    val videoCodec: String = "",
+    val audioLanguage: String = "",
+    val audioCodec: String = "",
+    val frameRate: Double = 0.0,
+    val containerFormat: String = "",
+    val checksumSha256: String = "",
+    val extraData: String? = null,
+    val profileExtensionJson: String = "{}",
+
+    // New user-owned fields live in media_user_state; legacy fields above stay mirrored.
+    val userScope: String = JdcrMediaUserScope.LOCAL,
+    val completedCount: Long = 0L,
+    val hiddenAt: Long = 0L,
+    val personalTagsJson: String = "[]",
+    val userNote: String? = null,
+    val userStateExtensionJson: String = "{}",
+    val userStateUpdatedAt: Long = updateTime,
 )

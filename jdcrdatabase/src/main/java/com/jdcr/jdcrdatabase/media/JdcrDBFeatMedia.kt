@@ -35,99 +35,9 @@ object JdcrDBFeatMedia {
     }
 
     suspend fun upsert(payload: JdcrDBDataMedia): Result<Unit> {
-        // 单条写统一走写事务入口，避免未来并发策略分叉
         return runCatching {
             JdcrDatabaseHelper.withWriteTransaction {
-                queries.updateMediaByUuid(
-                    uuid = payload.uuid,
-                    file_name = payload.fileName,
-                    file_path = payload.filePath,
-                    file_size = payload.fileSize,
-                    file_suffix = payload.fileSuffix,
-                    mimetype = payload.mimeType,
-                    media_type = payload.mediaType,
-                    source_from = payload.sourceFrom,
-                    page_url = payload.pageUrl,
-                    page_host = payload.pageHost,
-                    platform = payload.platform,
-                    content_id = payload.contentId,
-                    download_id = payload.downloadId,
-                    privacy = payload.privacy,
-                    media_form = payload.mediaForm,
-                    user_rating = payload.userRating,
-                    rated_at = payload.ratedAt,
-                    favorite_at = payload.favoriteAt,
-                    last_played_at = payload.lastPlayedAt,
-                    watch_progress_ms = payload.watchProgressMs,
-                    recommend_enabled = payload.recommendEnabled,
-                    series_id = payload.seriesId,
-                    media_level = payload.mediaLevel,
-                    actor = payload.actor,
-                    publish_date = payload.publishDate,
-                    product_company = payload.productCompany,
-                    title = payload.title,
-                    sub_title = payload.subTitle,
-                    description = payload.description,
-                    cover_path = payload.coverPath,
-                    duration_ms = payload.durationMs,
-                    media_width = payload.mediaWidth,
-                    media_height = payload.mediaHeight,
-                    media_rotation = payload.mediaRotation,
-                    source_created_time = payload.sourceCreatedAt,
-                    create_time = payload.createTime,
-                    update_time = payload.updateTime,
-                    author = payload.author,
-                    status = payload.status,
-                    play_count = payload.playCount,
-                    like_count = payload.likeCount,
-                    collect_count = payload.collectCount,
-                    play_weight = payload.playWeight
-                )
-                queries.insertMediaIfAbsent(
-                    uuid = payload.uuid,
-                    file_name = payload.fileName,
-                    file_path = payload.filePath,
-                    file_size = payload.fileSize,
-                    file_suffix = payload.fileSuffix,
-                    mimetype = payload.mimeType,
-                    media_type = payload.mediaType,
-                    source_from = payload.sourceFrom,
-                    page_url = payload.pageUrl,
-                    page_host = payload.pageHost,
-                    platform = payload.platform,
-                    content_id = payload.contentId,
-                    download_id = payload.downloadId,
-                    privacy = payload.privacy,
-                    media_form = payload.mediaForm,
-                    user_rating = payload.userRating,
-                    rated_at = payload.ratedAt,
-                    favorite_at = payload.favoriteAt,
-                    last_played_at = payload.lastPlayedAt,
-                    watch_progress_ms = payload.watchProgressMs,
-                    recommend_enabled = payload.recommendEnabled,
-                    series_id = payload.seriesId,
-                    media_level = payload.mediaLevel,
-                    actor = payload.actor,
-                    publish_date = payload.publishDate,
-                    product_company = payload.productCompany,
-                    title = payload.title,
-                    sub_title = payload.subTitle,
-                    description = payload.description,
-                    cover_path = payload.coverPath,
-                    duration_ms = payload.durationMs,
-                    media_width = payload.mediaWidth,
-                    media_height = payload.mediaHeight,
-                    media_rotation = payload.mediaRotation,
-                    source_created_time = payload.sourceCreatedAt,
-                    create_time = payload.createTime,
-                    update_time = payload.updateTime,
-                    author = payload.author,
-                    status = payload.status,
-                    play_count = payload.playCount,
-                    like_count = payload.likeCount,
-                    collect_count = payload.collectCount,
-                    play_weight = payload.playWeight
-                )
+                upsertInCurrentTransaction(payload)
             }
         }
     }
@@ -137,100 +47,104 @@ object JdcrDBFeatMedia {
         // 批量同步单事务提交：要么全成功，要么全回滚
         return runCatching {
             JdcrDatabaseHelper.withWriteTransaction {
-                payloadList.forEach { payload ->
-                    queries.updateMediaByUuid(
-                        uuid = payload.uuid,
-                        file_name = payload.fileName,
-                        file_path = payload.filePath,
-                        file_size = payload.fileSize,
-                        file_suffix = payload.fileSuffix,
-                        mimetype = payload.mimeType,
-                        media_type = payload.mediaType,
-                        source_from = payload.sourceFrom,
-                        page_url = payload.pageUrl,
-                        page_host = payload.pageHost,
-                        platform = payload.platform,
-                        content_id = payload.contentId,
-                        download_id = payload.downloadId,
-                        privacy = payload.privacy,
-                        media_form = payload.mediaForm,
-                        user_rating = payload.userRating,
-                        rated_at = payload.ratedAt,
-                        favorite_at = payload.favoriteAt,
-                        last_played_at = payload.lastPlayedAt,
-                        watch_progress_ms = payload.watchProgressMs,
-                        recommend_enabled = payload.recommendEnabled,
-                        series_id = payload.seriesId,
-                        media_level = payload.mediaLevel,
-                        actor = payload.actor,
-                        publish_date = payload.publishDate,
-                        product_company = payload.productCompany,
-                        title = payload.title,
-                        sub_title = payload.subTitle,
-                        description = payload.description,
-                        cover_path = payload.coverPath,
-                        duration_ms = payload.durationMs,
-                        media_width = payload.mediaWidth,
-                        media_height = payload.mediaHeight,
-                        media_rotation = payload.mediaRotation,
-                        source_created_time = payload.sourceCreatedAt,
-                        create_time = payload.createTime,
-                        update_time = payload.updateTime,
-                                            author = payload.author,
-                        status = payload.status,
-                        play_count = payload.playCount,
-                        like_count = payload.likeCount,
-                        collect_count = payload.collectCount,
-                        play_weight = payload.playWeight
-                    )
-                    queries.insertMediaIfAbsent(
-                        uuid = payload.uuid,
-                        file_name = payload.fileName,
-                        file_path = payload.filePath,
-                        file_size = payload.fileSize,
-                        file_suffix = payload.fileSuffix,
-                        mimetype = payload.mimeType,
-                        media_type = payload.mediaType,
-                        source_from = payload.sourceFrom,
-                        page_url = payload.pageUrl,
-                        page_host = payload.pageHost,
-                        platform = payload.platform,
-                        content_id = payload.contentId,
-                        download_id = payload.downloadId,
-                        privacy = payload.privacy,
-                        media_form = payload.mediaForm,
-                        user_rating = payload.userRating,
-                        rated_at = payload.ratedAt,
-                        favorite_at = payload.favoriteAt,
-                        last_played_at = payload.lastPlayedAt,
-                        watch_progress_ms = payload.watchProgressMs,
-                        recommend_enabled = payload.recommendEnabled,
-                        series_id = payload.seriesId,
-                        media_level = payload.mediaLevel,
-                        actor = payload.actor,
-                        publish_date = payload.publishDate,
-                        product_company = payload.productCompany,
-                        title = payload.title,
-                        sub_title = payload.subTitle,
-                        description = payload.description,
-                        cover_path = payload.coverPath,
-                        duration_ms = payload.durationMs,
-                        media_width = payload.mediaWidth,
-                        media_height = payload.mediaHeight,
-                        media_rotation = payload.mediaRotation,
-                        source_created_time = payload.sourceCreatedAt,
-                        create_time = payload.createTime,
-                        update_time = payload.updateTime,
-                                            author = payload.author,
-                        status = payload.status,
-                        play_count = payload.playCount,
-                        like_count = payload.likeCount,
-                        collect_count = payload.collectCount,
-                        play_weight = payload.playWeight
-                    )
-                }
+                payloadList.forEach(::upsertInCurrentTransaction)
             }
         }
+    }
+
+    internal fun upsertInCurrentTransaction(payload: JdcrDBDataMedia) {
+        queries.updateMediaByUuid(
+            uuid = payload.uuid,
+            file_name = payload.fileName,
+            file_path = payload.filePath,
+            file_size = payload.fileSize,
+            file_suffix = payload.fileSuffix,
+            mimetype = payload.mimeType,
+            media_type = payload.mediaType,
+            source_from = payload.sourceFrom,
+            page_url = payload.pageUrl,
+            page_host = payload.pageHost,
+            platform = payload.platform,
+            content_id = payload.contentId,
+            download_id = payload.downloadId,
+            privacy = payload.privacy,
+            media_form = payload.mediaForm,
+            user_rating = payload.userRating,
+            rated_at = payload.ratedAt,
+            favorite_at = payload.favoriteAt,
+            last_played_at = payload.lastPlayedAt,
+            watch_progress_ms = payload.watchProgressMs,
+            recommend_enabled = payload.recommendEnabled,
+            series_id = payload.seriesId,
+            media_level = payload.mediaLevel,
+            actor = payload.actor,
+            publish_date = payload.publishDate,
+            product_company = payload.productCompany,
+            title = payload.title,
+            sub_title = payload.subTitle,
+            description = payload.description,
+            cover_path = payload.coverPath,
+            duration_ms = payload.durationMs,
+            media_width = payload.mediaWidth,
+            media_height = payload.mediaHeight,
+            media_rotation = payload.mediaRotation,
+            source_created_time = payload.sourceCreatedAt,
+            create_time = payload.createTime,
+            update_time = payload.updateTime,
+            author = payload.author,
+            status = payload.status,
+            play_count = payload.playCount,
+            like_count = payload.likeCount,
+            collect_count = payload.collectCount,
+            play_weight = payload.playWeight,
+        )
+        queries.insertMediaIfAbsent(
+            uuid = payload.uuid,
+            file_name = payload.fileName,
+            file_path = payload.filePath,
+            file_size = payload.fileSize,
+            file_suffix = payload.fileSuffix,
+            mimetype = payload.mimeType,
+            media_type = payload.mediaType,
+            source_from = payload.sourceFrom,
+            page_url = payload.pageUrl,
+            page_host = payload.pageHost,
+            platform = payload.platform,
+            content_id = payload.contentId,
+            download_id = payload.downloadId,
+            privacy = payload.privacy,
+            media_form = payload.mediaForm,
+            user_rating = payload.userRating,
+            rated_at = payload.ratedAt,
+            favorite_at = payload.favoriteAt,
+            last_played_at = payload.lastPlayedAt,
+            watch_progress_ms = payload.watchProgressMs,
+            recommend_enabled = payload.recommendEnabled,
+            series_id = payload.seriesId,
+            media_level = payload.mediaLevel,
+            actor = payload.actor,
+            publish_date = payload.publishDate,
+            product_company = payload.productCompany,
+            title = payload.title,
+            sub_title = payload.subTitle,
+            description = payload.description,
+            cover_path = payload.coverPath,
+            duration_ms = payload.durationMs,
+            media_width = payload.mediaWidth,
+            media_height = payload.mediaHeight,
+            media_rotation = payload.mediaRotation,
+            source_created_time = payload.sourceCreatedAt,
+            create_time = payload.createTime,
+            update_time = payload.updateTime,
+            author = payload.author,
+            status = payload.status,
+            play_count = payload.playCount,
+            like_count = payload.likeCount,
+            collect_count = payload.collectCount,
+            play_weight = payload.playWeight,
+        )
+        JdcrDBFeatMediaProfile.upsertFromCoreInCurrentTransaction(payload.toFileProfile())
+        JdcrDBFeatMediaUserState.upsertFromCoreInCurrentTransaction(payload.toUserState())
     }
 
     /**
@@ -269,6 +183,9 @@ object JdcrDBFeatMedia {
                             updateTime = payload.scannedAt,
                             filePath = payload.filePath
                         )
+                        JdcrDBFeatMediaProfile.mergeScannedInCurrentTransaction(
+                            payload.copy(uuid = existingByPath.uuid).toFileProfile(),
+                        )
                         updatedCount++
                     } else {
                         val existingByUuid =
@@ -277,6 +194,8 @@ object JdcrDBFeatMedia {
                             "媒体 UUID ${payload.uuid} 已绑定其他路径: ${existingByUuid?.file_path}"
                         }
                         insertScannedFile(payload)
+                        JdcrDBFeatMediaProfile.mergeScannedInCurrentTransaction(payload.toFileProfile())
+                        JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(payload.uuid)
                         insertedCount++
                     }
                 }
@@ -357,7 +276,7 @@ object JdcrDBFeatMedia {
             media_height = payload.mediaHeight,
             media_rotation = payload.mediaRotation,
             source_created_time = payload.sourceCreatedAt,
-            create_time = payload.sourceCreatedAt,
+            create_time = payload.scannedAt,
             update_time = payload.scannedAt,
             author = null,
             status = 0L,
@@ -369,6 +288,7 @@ object JdcrDBFeatMedia {
     }
 
     fun queryValid(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        requirePaging(limit, offset)
         queries.selectAllValid(limit, offset).executeAsList()
     }
 
@@ -384,8 +304,7 @@ object JdcrDBFeatMedia {
 
     fun queryByMediaType(mediaType: String, limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
         require(mediaType.isNotBlank()) { "mediaType 不能为空" }
-        require(limit > 0L) { "limit 必须大于 0" }
-        require(offset >= 0L) { "offset 不能为负数" }
+        requirePaging(limit, offset)
         queries.selectByMediaType(mediaType, limit, offset).executeAsList()
     }
 
@@ -398,37 +317,142 @@ object JdcrDBFeatMedia {
         queries.countByMediaType(mediaType).executeAsOne()
     }
 
+    fun search(query: JdcrDBMediaSearchQuery): Result<JdcrDBMediaSearchResult> = runCatching {
+        val keyword = query.keyword.trim()
+        require(keyword.isNotEmpty()) { "keyword 不能为空" }
+        require(query.field in JdcrMediaSearchField.all) { "不支持的搜索字段: ${query.field}" }
+        requirePaging(query.limit, query.offset)
+        JdcrDatabaseHelper.db.transactionWithResult {
+            JdcrDBMediaSearchResult(
+                items = queries.searchMedia(
+                    mediaType = query.mediaType.trim(),
+                    rootId = query.rootId.trim(),
+                    searchField = query.field,
+                    keyword = keyword,
+                    limit = query.limit,
+                    offset = query.offset,
+                ).executeAsList(),
+                total = queries.countSearchMedia(
+                    mediaType = query.mediaType.trim(),
+                    rootId = query.rootId.trim(),
+                    searchField = query.field,
+                    keyword = keyword,
+                ).executeAsOne(),
+            )
+        }
+    }
+
+    fun searchByFileName(
+        keyword: String,
+        limit: Long = 100L,
+        offset: Long = 0L,
+    ) = search(JdcrDBMediaSearchQuery(keyword, JdcrMediaSearchField.FILE_NAME, limit = limit, offset = offset))
+
+    fun searchByFilePath(
+        keyword: String,
+        limit: Long = 100L,
+        offset: Long = 0L,
+    ) = search(JdcrDBMediaSearchQuery(keyword, JdcrMediaSearchField.FILE_PATH, limit = limit, offset = offset))
+
+    fun searchByIdentity(
+        keyword: String,
+        limit: Long = 100L,
+        offset: Long = 0L,
+    ) = search(JdcrDBMediaSearchQuery(keyword, JdcrMediaSearchField.IDENTITY, limit = limit, offset = offset))
+
+    fun searchBySourceUrl(
+        keyword: String,
+        limit: Long = 100L,
+        offset: Long = 0L,
+    ) = search(JdcrDBMediaSearchQuery(keyword, JdcrMediaSearchField.SOURCE_URL, limit = limit, offset = offset))
+
+    fun queryByFileName(
+        fileName: String,
+        limit: Long = 100L,
+        offset: Long = 0L,
+    ): Result<JdcrDBMediaSearchResult> = runCatching {
+        require(fileName.isNotBlank()) { "fileName 不能为空" }
+        requirePaging(limit, offset)
+        JdcrDatabaseHelper.db.transactionWithResult {
+            JdcrDBMediaSearchResult(
+                items = queries.selectByFileName(fileName.trim(), limit, offset).executeAsList(),
+                total = queries.countByFileName(fileName.trim()).executeAsOne(),
+            )
+        }
+    }
+
+    fun queryBySourceUrlExact(
+        sourceUrl: String,
+        limit: Long = 100L,
+        offset: Long = 0L,
+    ): Result<JdcrDBMediaSearchResult> = runCatching {
+        require(sourceUrl.isNotBlank()) { "sourceUrl 不能为空" }
+        requirePaging(limit, offset)
+        JdcrDatabaseHelper.db.transactionWithResult {
+            JdcrDBMediaSearchResult(
+                items = queries.selectBySourceUrl(sourceUrl.trim(), limit, offset).executeAsList(),
+                total = queries.countBySourceUrl(sourceUrl.trim()).executeAsOne(),
+            )
+        }
+    }
+
+    fun queryByFolder(
+        rootId: String,
+        relativePath: String = "",
+        recursive: Boolean = true,
+        limit: Long = 100L,
+        offset: Long = 0L,
+    ): Result<JdcrDBMediaFolderResult> = runCatching {
+        require(rootId.isNotBlank()) { "rootId 不能为空" }
+        requirePaging(limit, offset)
+        val path = relativePath.trim().trim('/')
+        val recursiveValue = if (recursive) 1L else 0L
+        JdcrDatabaseHelper.db.transactionWithResult {
+            JdcrDBMediaFolderResult(
+                items = queries.selectMediaByFolder(rootId.trim(), recursiveValue, path, limit, offset)
+                    .executeAsList(),
+                total = queries.countMediaByFolder(rootId.trim(), recursiveValue, path).executeAsOne(),
+            )
+        }
+    }
+
 
 
 
 
     fun queryBySourceFrom(sourceFrom: String, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectBySourceFrom(sourceFrom, limit, offset).executeAsList()
         }
 
     fun queryByPrivacy(privacy: String, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectByPrivacy(privacy, limit, offset).executeAsList()
         }
 
     fun queryByMediaForm(mediaForm: String, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectByMediaForm(mediaForm, limit, offset).executeAsList()
         }
 
     fun queryByPlatform(platform: String, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectByPlatform(platform, limit, offset).executeAsList()
         }
 
     fun queryByPageHost(pageHost: String, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectByPageHost(pageHost, limit, offset).executeAsList()
         }
 
     fun queryByMinRating(minRating: Double, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectByMinRating(minRating, limit, offset).executeAsList()
         }
 
@@ -441,6 +465,7 @@ object JdcrDBFeatMedia {
         require(userRating in 0.0..10.0) { "评分必须在 0~10" }
         JdcrDatabaseHelper.withWriteTransaction {
             queries.updateRating(userRating, ratedAt, uuid)
+            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
@@ -482,6 +507,7 @@ object JdcrDBFeatMedia {
         require(watchProgressMs >= 0L) { "watchProgressMs 不能为负数" }
         JdcrDatabaseHelper.withWriteTransaction {
             queries.updateWatchProgress(watchProgressMs, playedAt, uuid)
+            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
@@ -492,6 +518,7 @@ object JdcrDBFeatMedia {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         JdcrDatabaseHelper.withWriteTransaction {
             queries.markFavorite(favoriteAt, uuid)
+            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
@@ -502,6 +529,7 @@ object JdcrDBFeatMedia {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         JdcrDatabaseHelper.withWriteTransaction {
             queries.clearFavorite(updatedAt, uuid)
+            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
@@ -513,28 +541,34 @@ object JdcrDBFeatMedia {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         JdcrDatabaseHelper.withWriteTransaction {
             queries.setRecommendEnabled(if (enabled) 1L else 0L, updatedAt, uuid)
+            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
     fun queryFavorites(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        requirePaging(limit, offset)
         queries.selectFavorites(limit, offset).executeAsList()
     }
 
     fun queryUnfinished(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        requirePaging(limit, offset)
         queries.selectUnfinished(limit, offset).executeAsList()
     }
 
     fun queryRecommendPool(limit: Long, offset: Long): Result<List<Media_list>> = runCatching {
+        requirePaging(limit, offset)
         queries.selectRecommendPool(limit, offset).executeAsList()
     }
 
     fun queryBySeriesId(seriesId: String, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectBySeriesId(seriesId, limit, offset).executeAsList()
         }
 
     fun queryByMediaLevel(mediaLevel: Long, limit: Long, offset: Long): Result<List<Media_list>> =
         runCatching {
+            requirePaging(limit, offset)
             queries.selectByMediaLevel(mediaLevel, limit, offset).executeAsList()
         }
 
@@ -551,6 +585,7 @@ object JdcrDBFeatMedia {
         return runCatching {
             JdcrDatabaseHelper.withWriteTransaction {
                 queries.updatePlayCount(updateTime = updateTime, uuid = uuid)
+                JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
             }
         }
     }
@@ -580,7 +615,7 @@ object JdcrDBFeatMedia {
     suspend fun hardDelete(uuid: String): Result<Unit> = runCatching {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         JdcrDatabaseHelper.withWriteTransaction {
-            JdcrDatabaseHelper.db.mediaTagQueries.deleteByMedia(uuid)
+            deleteDetailsInCurrentTransaction(uuid)
             queries.deleteByUuid(uuid)
         }
     }
@@ -590,9 +625,8 @@ object JdcrDBFeatMedia {
         require(distinctUuids.none(String::isBlank)) { "uuid 不能为空" }
         if (distinctUuids.isEmpty()) return@runCatching 0
         JdcrDatabaseHelper.withWriteTransaction {
-            val tagQueries = JdcrDatabaseHelper.db.mediaTagQueries
             distinctUuids.forEach { uuid ->
-                tagQueries.deleteByMedia(uuid)
+                deleteDetailsInCurrentTransaction(uuid)
                 queries.deleteByUuid(uuid)
             }
             distinctUuids.size
@@ -647,6 +681,17 @@ object JdcrDBFeatMedia {
                 }
             }
         }
+    }
+
+    internal fun deleteDetailsInCurrentTransaction(uuid: String) {
+        JdcrDatabaseHelper.db.mediaTagQueries.deleteByMedia(uuid)
+        JdcrDBFeatMediaPlaybackHistory.deleteForMediaInCurrentTransaction(uuid)
+        JdcrDBFeatMediaCollection.deleteItemsForMediaInCurrentTransaction(uuid)
+        JdcrDBFeatMediaPlatform.deleteAllForMediaInCurrentTransaction(uuid)
+        JdcrDBFeatMediaMetadata.deleteAllInCurrentTransaction(uuid)
+        JdcrDBFeatMediaIdentity.deleteAllInCurrentTransaction(uuid)
+        JdcrDBFeatMediaUserState.deleteAllInCurrentTransaction(uuid)
+        JdcrDBFeatMediaProfile.deleteInCurrentTransaction(uuid)
     }
 
 }

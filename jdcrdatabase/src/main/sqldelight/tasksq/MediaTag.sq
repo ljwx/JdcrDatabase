@@ -2,7 +2,7 @@
 -- 选项词表见 JdcrMediaCatalog，不要随意写入未定义 tag。
 CREATE TABLE media_tag (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    media_uuid TEXT NOT NULL,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
     -- 维度，如 topic / subject / coding_topic / movie_genre
     namespace TEXT NOT NULL,
     -- 维度内标签值，如 cooking / kotlin / action
@@ -43,6 +43,11 @@ selectByMedia:
 SELECT * FROM media_tag
 WHERE media_uuid = :mediaUuid
 ORDER BY namespace ASC, tag ASC;
+
+selectByMediaUuids:
+SELECT * FROM media_tag
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, namespace, tag;
 
 selectByMediaAndNamespace:
 SELECT * FROM media_tag

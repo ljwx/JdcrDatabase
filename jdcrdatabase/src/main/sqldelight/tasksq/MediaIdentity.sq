@@ -1,0 +1,170 @@
+CREATE TABLE media_external_id (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    id_type TEXT NOT NULL DEFAULT 'primary',
+    external_id TEXT NOT NULL,
+    canonical_url TEXT,
+    confidence REAL NOT NULL DEFAULT 1,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, provider, id_type, external_id)
+);
+
+CREATE INDEX media_external_id_lookup_idx ON media_external_id(provider, id_type, external_id);
+
+CREATE TABLE media_fingerprint (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    fingerprint_type TEXT NOT NULL,
+    algorithm TEXT NOT NULL,
+    algorithm_version TEXT NOT NULL DEFAULT '',
+    fingerprint_value TEXT NOT NULL,
+    sample_size_bytes INTEGER NOT NULL DEFAULT 0,
+    confidence REAL NOT NULL DEFAULT 1,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, fingerprint_type, algorithm, algorithm_version)
+);
+
+CREATE INDEX media_fingerprint_lookup_idx
+ON media_fingerprint(fingerprint_type, algorithm, algorithm_version, fingerprint_value);
+
+CREATE TABLE media_relation (
+    source_media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    target_media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    relation_type TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 1,
+    source TEXT NOT NULL DEFAULT '',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(source_media_uuid, target_media_uuid, relation_type)
+);
+
+CREATE INDEX media_relation_target_idx ON media_relation(target_media_uuid, relation_type);
+
+insertExternalIdIfAbsent:
+INSERT OR IGNORE INTO media_external_id(
+    media_uuid, provider, id_type, external_id, canonical_url, confidence,
+    metadata_json, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updateExternalId:
+UPDATE media_external_id
+SET canonical_url = :canonical_url,
+    confidence = :confidence,
+    metadata_json = :metadata_json,
+    updated_at = :updated_at
+WHERE media_uuid = :media_uuid
+  AND provider = :provider
+  AND id_type = :id_type
+  AND external_id = :external_id;
+
+selectExternalIds:
+SELECT * FROM media_external_id WHERE media_uuid = :mediaUuid
+ORDER BY provider, id_type, external_id;
+
+selectExternalIdsForMediaUuids:
+SELECT * FROM media_external_id WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, provider, id_type, external_id;
+
+findByExternalId:
+SELECT * FROM media_external_id
+WHERE provider = :provider
+  AND id_type = :idType
+  AND external_id = :externalId;
+
+deleteExternalId:
+DELETE FROM media_external_id
+WHERE media_uuid = :mediaUuid
+  AND provider = :provider
+  AND id_type = :idType
+  AND external_id = :externalId;
+
+deleteExternalIdsForMedia:
+DELETE FROM media_external_id WHERE media_uuid = :mediaUuid;
+
+insertFingerprintIfAbsent:
+INSERT OR IGNORE INTO media_fingerprint(
+    media_uuid, fingerprint_type, algorithm, algorithm_version, fingerprint_value,
+    sample_size_bytes, confidence, metadata_json, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateFingerprint:
+UPDATE media_fingerprint
+SET fingerprint_value = :fingerprint_value,
+    sample_size_bytes = :sample_size_bytes,
+    confidence = :confidence,
+    metadata_json = :metadata_json,
+    created_at = :created_at
+WHERE media_uuid = :media_uuid
+  AND fingerprint_type = :fingerprint_type
+  AND algorithm = :algorithm
+  AND algorithm_version = :algorithm_version;
+
+selectFingerprints:
+SELECT * FROM media_fingerprint WHERE media_uuid = :mediaUuid
+ORDER BY fingerprint_type, algorithm, algorithm_version;
+
+selectFingerprintsForMediaUuids:
+SELECT * FROM media_fingerprint WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, fingerprint_type, algorithm, algorithm_version;
+
+findByFingerprint:
+SELECT * FROM media_fingerprint
+WHERE fingerprint_type = :fingerprintType
+  AND algorithm = :algorithm
+  AND algorithm_version = :algorithmVersion
+  AND fingerprint_value = :fingerprintValue;
+
+deleteFingerprint:
+DELETE FROM media_fingerprint
+WHERE media_uuid = :mediaUuid
+  AND fingerprint_type = :fingerprintType
+  AND algorithm = :algorithm
+  AND algorithm_version = :algorithmVersion;
+
+deleteFingerprintsForMedia:
+DELETE FROM media_fingerprint WHERE media_uuid = :mediaUuid;
+
+insertRelationIfAbsent:
+INSERT OR IGNORE INTO media_relation(
+    source_media_uuid, target_media_uuid, relation_type, confidence, source,
+    metadata_json, created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updateRelation:
+UPDATE media_relation
+SET confidence = :confidence,
+    source = :source,
+    metadata_json = :metadata_json,
+    created_at = :created_at
+WHERE source_media_uuid = :source_media_uuid
+  AND target_media_uuid = :target_media_uuid
+  AND relation_type = :relation_type;
+
+selectRelations:
+SELECT * FROM media_relation
+WHERE source_media_uuid = :mediaUuid OR target_media_uuid = :mediaUuid
+ORDER BY relation_type, created_at;
+
+selectRelationsForSourceMediaUuids:
+SELECT * FROM media_relation
+WHERE source_media_uuid IN :mediaUuids
+ORDER BY source_media_uuid, relation_type, created_at;
+
+selectRelationsForTargetMediaUuids:
+SELECT * FROM media_relation
+WHERE target_media_uuid IN :mediaUuids
+ORDER BY target_media_uuid, relation_type, created_at;
+
+deleteRelation:
+DELETE FROM media_relation
+WHERE source_media_uuid = :sourceMediaUuid
+  AND target_media_uuid = :targetMediaUuid
+  AND relation_type = :relationType;
+
+deleteRelationsForMedia:
+DELETE FROM media_relation
+WHERE source_media_uuid = :mediaUuid OR target_media_uuid = :mediaUuid;

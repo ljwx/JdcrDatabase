@@ -1,0 +1,323 @@
+CREATE TABLE media_library (
+    library_id TEXT NOT NULL PRIMARY KEY,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    library_type TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    root_uri TEXT NOT NULL,
+    volume_id TEXT NOT NULL DEFAULT '',
+    access_mode TEXT NOT NULL DEFAULT 'read_write',
+    scan_policy_json TEXT NOT NULL DEFAULT '{}',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX media_library_owner_root_idx ON media_library(owner_scope, root_uri);
+CREATE INDEX media_library_owner_type_idx ON media_library(owner_scope, library_type, display_name);
+
+CREATE TABLE media_rendition (
+    rendition_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    uri TEXT NOT NULL,
+    storage_scope TEXT NOT NULL DEFAULT '',
+    mime_type TEXT NOT NULL DEFAULT '',
+    container_format TEXT NOT NULL DEFAULT '',
+    file_size INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    frame_rate REAL NOT NULL DEFAULT 0,
+    video_codec TEXT NOT NULL DEFAULT '',
+    audio_codec TEXT NOT NULL DEFAULT '',
+    quality_label TEXT NOT NULL DEFAULT '',
+    audio_language TEXT NOT NULL DEFAULT '',
+    is_original INTEGER NOT NULL DEFAULT 0,
+    is_downloadable INTEGER NOT NULL DEFAULT 1,
+    is_available INTEGER NOT NULL DEFAULT 1,
+    checksum_sha256 TEXT NOT NULL DEFAULT '',
+    drm_scheme TEXT NOT NULL DEFAULT '',
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX media_rendition_media_uri_idx ON media_rendition(media_uuid, uri);
+CREATE INDEX media_rendition_quality_idx ON media_rendition(media_uuid, is_available, media_height, bitrate);
+
+CREATE TABLE media_localization (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    locale TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    title TEXT,
+    subtitle TEXT,
+    sort_title TEXT,
+    description TEXT,
+    tagline TEXT,
+    priority INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, locale, source)
+);
+
+CREATE INDEX media_localization_locale_idx ON media_localization(locale, title COLLATE NOCASE);
+
+CREATE TABLE media_timeline_marker (
+    marker_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    marker_type TEXT NOT NULL,
+    start_ms INTEGER NOT NULL DEFAULT 0,
+    end_ms INTEGER NOT NULL DEFAULT 0,
+    title TEXT,
+    description TEXT,
+    image_uri TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_timeline_marker_media_idx
+ON media_timeline_marker(media_uuid, owner_scope, start_ms, sort_order);
+
+CREATE TABLE media_sync_state (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    target_scope TEXT NOT NULL,
+    sync_status TEXT NOT NULL DEFAULT 'pending',
+    remote_id TEXT NOT NULL DEFAULT '',
+    remote_revision TEXT NOT NULL DEFAULT '',
+    content_version TEXT NOT NULL DEFAULT '',
+    last_synced_at INTEGER NOT NULL DEFAULT 0,
+    dirty_since INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT NOT NULL DEFAULT '',
+    error_message TEXT NOT NULL DEFAULT '',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, target_scope)
+);
+
+CREATE INDEX media_sync_state_status_idx ON media_sync_state(target_scope, sync_status, updated_at);
+
+insertLibraryIfAbsent:
+INSERT OR IGNORE INTO media_library(
+    library_id, owner_scope, library_type, display_name, root_uri, volume_id,
+    access_mode, scan_policy_json, metadata_json, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateLibrary:
+UPDATE media_library
+SET owner_scope = :owner_scope,
+    library_type = :library_type,
+    display_name = :display_name,
+    root_uri = :root_uri,
+    volume_id = :volume_id,
+    access_mode = :access_mode,
+    scan_policy_json = :scan_policy_json,
+    metadata_json = :metadata_json,
+    created_at = :created_at,
+    updated_at = :updated_at
+WHERE library_id = :library_id;
+
+selectLibrary:
+SELECT * FROM media_library WHERE library_id = :libraryId;
+
+selectLibraries:
+SELECT * FROM media_library
+WHERE (:ownerScope = '' OR owner_scope = :ownerScope)
+  AND (:libraryType = '' OR library_type = :libraryType)
+ORDER BY display_name COLLATE NOCASE;
+
+deleteLibrary:
+DELETE FROM media_library WHERE library_id = :libraryId;
+
+insertRenditionIfAbsent:
+INSERT OR IGNORE INTO media_rendition(
+    rendition_id, media_uuid, uri, storage_scope, mime_type, container_format,
+    file_size, duration_ms, bitrate, media_width, media_height, frame_rate,
+    video_codec, audio_codec, quality_label, audio_language, is_original,
+    is_downloadable, is_available, checksum_sha256, drm_scheme, extension_json,
+    created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateRendition:
+UPDATE media_rendition
+SET media_uuid = :media_uuid,
+    uri = :uri,
+    storage_scope = :storage_scope,
+    mime_type = :mime_type,
+    container_format = :container_format,
+    file_size = :file_size,
+    duration_ms = :duration_ms,
+    bitrate = :bitrate,
+    media_width = :media_width,
+    media_height = :media_height,
+    frame_rate = :frame_rate,
+    video_codec = :video_codec,
+    audio_codec = :audio_codec,
+    quality_label = :quality_label,
+    audio_language = :audio_language,
+    is_original = :is_original,
+    is_downloadable = :is_downloadable,
+    is_available = :is_available,
+    checksum_sha256 = :checksum_sha256,
+    drm_scheme = :drm_scheme,
+    extension_json = :extension_json,
+    created_at = :created_at,
+    updated_at = :updated_at
+WHERE rendition_id = :rendition_id;
+
+selectRendition:
+SELECT * FROM media_rendition WHERE rendition_id = :renditionId;
+
+selectRenditions:
+SELECT * FROM media_rendition
+WHERE media_uuid = :mediaUuid
+ORDER BY is_original DESC, is_available DESC, media_height DESC, bitrate DESC;
+
+selectRenditionsForMediaUuids:
+SELECT * FROM media_rendition
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, is_original DESC, is_available DESC, media_height DESC, bitrate DESC;
+
+deleteRendition:
+DELETE FROM media_rendition WHERE rendition_id = :renditionId;
+
+deleteRenditionsForMedia:
+DELETE FROM media_rendition WHERE media_uuid = :mediaUuid;
+
+insertLocalizationIfAbsent:
+INSERT OR IGNORE INTO media_localization(
+    media_uuid, locale, source, title, subtitle, sort_title, description,
+    tagline, priority, metadata_json, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateLocalization:
+UPDATE media_localization
+SET title = :title,
+    subtitle = :subtitle,
+    sort_title = :sort_title,
+    description = :description,
+    tagline = :tagline,
+    priority = :priority,
+    metadata_json = :metadata_json,
+    updated_at = :updated_at
+WHERE media_uuid = :media_uuid AND locale = :locale AND source = :source;
+
+selectLocalizations:
+SELECT * FROM media_localization
+WHERE media_uuid = :mediaUuid
+ORDER BY locale, priority DESC, source;
+
+selectLocalizationsForMediaUuids:
+SELECT * FROM media_localization
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, locale, priority DESC, source;
+
+selectLocalizationForLocale:
+SELECT * FROM media_localization
+WHERE media_uuid = :mediaUuid AND locale = :locale
+ORDER BY priority DESC, source
+LIMIT 1;
+
+deleteLocalization:
+DELETE FROM media_localization
+WHERE media_uuid = :mediaUuid AND locale = :locale AND source = :source;
+
+deleteLocalizationsForMedia:
+DELETE FROM media_localization WHERE media_uuid = :mediaUuid;
+
+insertTimelineMarkerIfAbsent:
+INSERT OR IGNORE INTO media_timeline_marker(
+    marker_id, media_uuid, owner_scope, marker_type, start_ms, end_ms, title,
+    description, image_uri, sort_order, metadata_json, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateTimelineMarker:
+UPDATE media_timeline_marker
+SET media_uuid = :media_uuid,
+    owner_scope = :owner_scope,
+    marker_type = :marker_type,
+    start_ms = :start_ms,
+    end_ms = :end_ms,
+    title = :title,
+    description = :description,
+    image_uri = :image_uri,
+    sort_order = :sort_order,
+    metadata_json = :metadata_json,
+    created_at = :created_at,
+    updated_at = :updated_at
+WHERE marker_id = :marker_id;
+
+selectTimelineMarkers:
+SELECT * FROM media_timeline_marker
+WHERE media_uuid = :mediaUuid
+  AND (:ownerScope = '' OR owner_scope = '' OR owner_scope = :ownerScope)
+ORDER BY start_ms, sort_order;
+
+selectTimelineMarkersForMediaUuids:
+SELECT * FROM media_timeline_marker
+WHERE media_uuid IN :mediaUuids
+  AND (:ownerScope = '' OR owner_scope = '' OR owner_scope = :ownerScope)
+ORDER BY media_uuid, start_ms, sort_order;
+
+deleteTimelineMarker:
+DELETE FROM media_timeline_marker WHERE marker_id = :markerId;
+
+deleteTimelineMarkersForMedia:
+DELETE FROM media_timeline_marker WHERE media_uuid = :mediaUuid;
+
+deleteTimelineMarkersForMediaAndOwnerScope:
+DELETE FROM media_timeline_marker
+WHERE media_uuid = :mediaUuid AND owner_scope = :ownerScope;
+
+insertSyncStateIfAbsent:
+INSERT OR IGNORE INTO media_sync_state(
+    media_uuid, target_scope, sync_status, remote_id, remote_revision,
+    content_version, last_synced_at, dirty_since, error_code, error_message,
+    metadata_json, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateSyncState:
+UPDATE media_sync_state
+SET sync_status = :sync_status,
+    remote_id = :remote_id,
+    remote_revision = :remote_revision,
+    content_version = :content_version,
+    last_synced_at = :last_synced_at,
+    dirty_since = :dirty_since,
+    error_code = :error_code,
+    error_message = :error_message,
+    metadata_json = :metadata_json,
+    updated_at = :updated_at
+WHERE media_uuid = :media_uuid AND target_scope = :target_scope;
+
+selectSyncState:
+SELECT * FROM media_sync_state
+WHERE media_uuid = :mediaUuid AND target_scope = :targetScope;
+
+selectSyncStates:
+SELECT * FROM media_sync_state WHERE media_uuid = :mediaUuid
+ORDER BY target_scope;
+
+selectSyncStatesForMediaUuids:
+SELECT * FROM media_sync_state WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, target_scope;
+
+selectPendingSyncStates:
+SELECT * FROM media_sync_state
+WHERE target_scope = :targetScope AND sync_status != 'synced'
+ORDER BY updated_at
+LIMIT :limit OFFSET :offset;
+
+deleteSyncState:
+DELETE FROM media_sync_state
+WHERE media_uuid = :mediaUuid AND target_scope = :targetScope;
+
+deleteSyncStatesForMedia:
+DELETE FROM media_sync_state WHERE media_uuid = :mediaUuid;

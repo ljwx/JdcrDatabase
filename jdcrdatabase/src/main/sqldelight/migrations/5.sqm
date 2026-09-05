@@ -1,0 +1,477 @@
+-- v5 -> v6: freeze media_list and move extensible media domains into owned tables.
+-- Rebuild the legacy tag table so media references are enforced and old orphans are removed.
+CREATE TABLE media_tag__v6 (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    namespace TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO media_tag__v6(id, media_uuid, namespace, tag, created_at, updated_at)
+SELECT t.id, t.media_uuid, t.namespace, t.tag, t.created_at, t.updated_at
+FROM media_tag t
+JOIN media_list m ON m.uuid = t.media_uuid;
+
+DROP TABLE media_tag;
+ALTER TABLE media_tag__v6 RENAME TO media_tag;
+CREATE UNIQUE INDEX media_tag_unique_idx ON media_tag(media_uuid, namespace, tag);
+CREATE INDEX media_tag_media_idx ON media_tag(media_uuid);
+CREATE INDEX media_tag_lookup_idx ON media_tag(namespace, tag, media_uuid);
+
+CREATE TABLE jdcr_schema_state (
+    state_key TEXT NOT NULL PRIMARY KEY,
+    applied_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE media_file_profile (
+    media_uuid TEXT NOT NULL PRIMARY KEY REFERENCES media_list(uuid) ON DELETE CASCADE,
+    root_id TEXT NOT NULL DEFAULT '',
+    relative_path TEXT NOT NULL DEFAULT '',
+    identity_name TEXT NOT NULL DEFAULT '',
+    identity_source TEXT NOT NULL DEFAULT '',
+    identity_updated_at INTEGER NOT NULL DEFAULT 0,
+    source_key TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT '',
+    creator_name TEXT NOT NULL DEFAULT '',
+    content_hash TEXT NOT NULL DEFAULT '',
+    thumbnail_url TEXT NOT NULL DEFAULT '',
+    published_at INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 0,
+    video_quality TEXT NOT NULL DEFAULT '',
+    video_codec TEXT NOT NULL DEFAULT '',
+    audio_language TEXT NOT NULL DEFAULT '',
+    audio_codec TEXT NOT NULL DEFAULT '',
+    frame_rate REAL NOT NULL DEFAULT 0,
+    container_format TEXT NOT NULL DEFAULT '',
+    checksum_sha256 TEXT NOT NULL DEFAULT '',
+    extra_data TEXT,
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_list_file_name_lookup_idx ON media_list(file_name COLLATE NOCASE);
+CREATE INDEX media_list_page_url_lookup_idx ON media_list(page_url);
+
+CREATE INDEX media_file_profile_folder_idx ON media_file_profile(root_id, relative_path);
+CREATE INDEX media_file_profile_identity_idx ON media_file_profile(identity_name COLLATE NOCASE);
+CREATE INDEX media_file_profile_source_key_idx ON media_file_profile(source_key);
+CREATE INDEX media_file_profile_source_url_idx ON media_file_profile(source_url);
+CREATE INDEX media_file_profile_content_hash_idx ON media_file_profile(content_hash);
+CREATE INDEX media_file_profile_checksum_idx ON media_file_profile(checksum_sha256);
+
+CREATE TABLE media_user_state (
+    user_scope TEXT NOT NULL DEFAULT 'local',
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    user_rating REAL NOT NULL DEFAULT 0,
+    rated_at INTEGER NOT NULL DEFAULT 0,
+    favorite_at INTEGER NOT NULL DEFAULT 0,
+    last_played_at INTEGER NOT NULL DEFAULT 0,
+    watch_progress_ms INTEGER NOT NULL DEFAULT 0,
+    recommend_enabled INTEGER NOT NULL DEFAULT 1,
+    play_count INTEGER NOT NULL DEFAULT 0,
+    like_count INTEGER NOT NULL DEFAULT 0,
+    collect_count INTEGER NOT NULL DEFAULT 0,
+    play_weight REAL NOT NULL DEFAULT 0,
+    completed_count INTEGER NOT NULL DEFAULT 0,
+    hidden_at INTEGER NOT NULL DEFAULT 0,
+    personal_tags_json TEXT NOT NULL DEFAULT '[]',
+    note TEXT,
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(user_scope, media_uuid)
+);
+
+CREATE INDEX media_user_state_recent_idx ON media_user_state(user_scope, last_played_at DESC);
+CREATE INDEX media_user_state_favorite_idx ON media_user_state(user_scope, favorite_at DESC);
+CREATE INDEX media_user_state_rating_idx ON media_user_state(user_scope, user_rating DESC, rated_at DESC);
+
+CREATE TABLE media_external_id (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    id_type TEXT NOT NULL DEFAULT 'primary',
+    external_id TEXT NOT NULL,
+    canonical_url TEXT,
+    confidence REAL NOT NULL DEFAULT 1,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, provider, id_type, external_id)
+);
+
+CREATE INDEX media_external_id_lookup_idx ON media_external_id(provider, id_type, external_id);
+
+CREATE TABLE media_fingerprint (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    fingerprint_type TEXT NOT NULL,
+    algorithm TEXT NOT NULL,
+    algorithm_version TEXT NOT NULL DEFAULT '',
+    fingerprint_value TEXT NOT NULL,
+    sample_size_bytes INTEGER NOT NULL DEFAULT 0,
+    confidence REAL NOT NULL DEFAULT 1,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, fingerprint_type, algorithm, algorithm_version)
+);
+
+CREATE INDEX media_fingerprint_lookup_idx
+ON media_fingerprint(fingerprint_type, algorithm, algorithm_version, fingerprint_value);
+
+CREATE TABLE media_relation (
+    source_media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    target_media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    relation_type TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 1,
+    source TEXT NOT NULL DEFAULT '',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(source_media_uuid, target_media_uuid, relation_type)
+);
+
+CREATE INDEX media_relation_target_idx ON media_relation(target_media_uuid, relation_type);
+
+CREATE TABLE media_metadata_profile (
+    media_uuid TEXT NOT NULL PRIMARY KEY REFERENCES media_list(uuid) ON DELETE CASCADE,
+    original_title TEXT,
+    sort_title TEXT,
+    alternate_titles_json TEXT NOT NULL DEFAULT '[]',
+    release_date TEXT,
+    release_year INTEGER,
+    end_date TEXT,
+    original_language TEXT,
+    spoken_languages_json TEXT NOT NULL DEFAULT '[]',
+    countries_json TEXT NOT NULL DEFAULT '[]',
+    genres_json TEXT NOT NULL DEFAULT '[]',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    keywords_json TEXT NOT NULL DEFAULT '[]',
+    plot TEXT,
+    tagline TEXT,
+    certification TEXT,
+    community_rating REAL NOT NULL DEFAULT 0,
+    rating_count INTEGER NOT NULL DEFAULT 0,
+    critic_rating REAL NOT NULL DEFAULT 0,
+    runtime_ms INTEGER NOT NULL DEFAULT 0,
+    edition TEXT,
+    production_status TEXT,
+    studios_json TEXT NOT NULL DEFAULT '[]',
+    networks_json TEXT NOT NULL DEFAULT '[]',
+    directors_json TEXT NOT NULL DEFAULT '[]',
+    writers_json TEXT NOT NULL DEFAULT '[]',
+    producers_json TEXT NOT NULL DEFAULT '[]',
+    cast_json TEXT NOT NULL DEFAULT '[]',
+    album TEXT,
+    album_artist TEXT,
+    composer TEXT,
+    lyricist TEXT,
+    disc_number INTEGER,
+    track_number INTEGER,
+    season_number INTEGER,
+    episode_number INTEGER,
+    absolute_episode_number INTEGER,
+    aired_order INTEGER,
+    display_order TEXT,
+    metadata_source TEXT NOT NULL DEFAULT '',
+    metadata_language TEXT,
+    confidence REAL NOT NULL DEFAULT 0,
+    locked_fields_json TEXT NOT NULL DEFAULT '[]',
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_metadata_profile_year_idx ON media_metadata_profile(release_year, media_uuid);
+CREATE INDEX media_metadata_profile_sort_title_idx ON media_metadata_profile(sort_title, media_uuid);
+
+CREATE TABLE media_metadata_extension (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    namespace TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    source TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, namespace)
+);
+
+CREATE INDEX media_metadata_extension_source_idx ON media_metadata_extension(source, namespace);
+
+CREATE TABLE media_artwork (
+    artwork_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    remote_url TEXT,
+    local_path TEXT,
+    language TEXT,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    score REAL NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_artwork_media_idx ON media_artwork(media_uuid, kind, sort_order);
+
+CREATE TABLE media_credit (
+    credit_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    person_name TEXT NOT NULL,
+    role_type TEXT NOT NULL,
+    character_name TEXT,
+    provider TEXT,
+    external_id TEXT,
+    profile_url TEXT,
+    image_url TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX media_credit_media_idx ON media_credit(media_uuid, role_type, sort_order);
+CREATE INDEX media_credit_person_idx ON media_credit(person_name COLLATE NOCASE);
+
+CREATE TABLE media_file_stream (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    stream_index INTEGER NOT NULL,
+    stream_type TEXT NOT NULL,
+    codec TEXT NOT NULL DEFAULT '',
+    language TEXT,
+    title TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 0,
+    channels INTEGER NOT NULL DEFAULT 0,
+    sample_rate INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    frame_rate REAL NOT NULL DEFAULT 0,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    is_forced INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY(media_uuid, stream_index)
+);
+
+CREATE TABLE media_collection (
+    collection_id TEXT NOT NULL PRIMARY KEY,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    sort_title TEXT,
+    original_title TEXT,
+    release_year INTEGER,
+    provider TEXT,
+    external_id TEXT,
+    cover_url TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_collection_lookup_idx ON media_collection(kind, provider, external_id);
+CREATE INDEX media_collection_owner_idx ON media_collection(owner_scope, kind, sort_title);
+
+CREATE TABLE media_collection_item (
+    collection_id TEXT NOT NULL REFERENCES media_collection(collection_id) ON DELETE CASCADE,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'item',
+    season_number INTEGER,
+    episode_number INTEGER,
+    disc_number INTEGER,
+    track_number INTEGER,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY(collection_id, media_uuid, role)
+);
+
+CREATE INDEX media_collection_item_media_idx ON media_collection_item(media_uuid);
+
+CREATE TABLE media_library (
+    library_id TEXT NOT NULL PRIMARY KEY,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    library_type TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    root_uri TEXT NOT NULL,
+    volume_id TEXT NOT NULL DEFAULT '',
+    access_mode TEXT NOT NULL DEFAULT 'read_write',
+    scan_policy_json TEXT NOT NULL DEFAULT '{}',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX media_library_owner_root_idx ON media_library(owner_scope, root_uri);
+CREATE INDEX media_library_owner_type_idx ON media_library(owner_scope, library_type, display_name);
+
+CREATE TABLE media_rendition (
+    rendition_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    uri TEXT NOT NULL,
+    storage_scope TEXT NOT NULL DEFAULT '',
+    mime_type TEXT NOT NULL DEFAULT '',
+    container_format TEXT NOT NULL DEFAULT '',
+    file_size INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    frame_rate REAL NOT NULL DEFAULT 0,
+    video_codec TEXT NOT NULL DEFAULT '',
+    audio_codec TEXT NOT NULL DEFAULT '',
+    quality_label TEXT NOT NULL DEFAULT '',
+    audio_language TEXT NOT NULL DEFAULT '',
+    is_original INTEGER NOT NULL DEFAULT 0,
+    is_downloadable INTEGER NOT NULL DEFAULT 1,
+    is_available INTEGER NOT NULL DEFAULT 1,
+    checksum_sha256 TEXT NOT NULL DEFAULT '',
+    drm_scheme TEXT NOT NULL DEFAULT '',
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX media_rendition_media_uri_idx ON media_rendition(media_uuid, uri);
+CREATE INDEX media_rendition_quality_idx ON media_rendition(media_uuid, is_available, media_height, bitrate);
+
+CREATE TABLE media_localization (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    locale TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    title TEXT,
+    subtitle TEXT,
+    sort_title TEXT,
+    description TEXT,
+    tagline TEXT,
+    priority INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, locale, source)
+);
+
+CREATE INDEX media_localization_locale_idx ON media_localization(locale, title COLLATE NOCASE);
+
+CREATE TABLE media_timeline_marker (
+    marker_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    marker_type TEXT NOT NULL,
+    start_ms INTEGER NOT NULL DEFAULT 0,
+    end_ms INTEGER NOT NULL DEFAULT 0,
+    title TEXT,
+    description TEXT,
+    image_uri TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_timeline_marker_media_idx
+ON media_timeline_marker(media_uuid, owner_scope, start_ms, sort_order);
+
+CREATE TABLE media_sync_state (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    target_scope TEXT NOT NULL,
+    sync_status TEXT NOT NULL DEFAULT 'pending',
+    remote_id TEXT NOT NULL DEFAULT '',
+    remote_revision TEXT NOT NULL DEFAULT '',
+    content_version TEXT NOT NULL DEFAULT '',
+    last_synced_at INTEGER NOT NULL DEFAULT 0,
+    dirty_since INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT NOT NULL DEFAULT '',
+    error_message TEXT NOT NULL DEFAULT '',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, target_scope)
+);
+
+CREATE INDEX media_sync_state_status_idx ON media_sync_state(target_scope, sync_status, updated_at);
+
+CREATE TABLE media_playback_history (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    history_id TEXT NOT NULL,
+    user_scope TEXT NOT NULL DEFAULT 'local',
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    started_at INTEGER NOT NULL DEFAULT 0,
+    last_event_at INTEGER NOT NULL DEFAULT 0,
+    ended_at INTEGER NOT NULL DEFAULT 0,
+    start_position_ms INTEGER NOT NULL DEFAULT 0,
+    end_position_ms INTEGER NOT NULL DEFAULT 0,
+    watched_duration_ms INTEGER NOT NULL DEFAULT 0,
+    media_duration_ms INTEGER NOT NULL DEFAULT 0,
+    playback_speed REAL NOT NULL DEFAULT 1,
+    completed INTEGER NOT NULL DEFAULT 0,
+    device_id TEXT NOT NULL DEFAULT '',
+    client_id TEXT NOT NULL DEFAULT '',
+    context_type TEXT NOT NULL DEFAULT '',
+    context_id TEXT NOT NULL DEFAULT '',
+    source_uri TEXT NOT NULL DEFAULT '',
+    stop_reason TEXT NOT NULL DEFAULT '',
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    deleted_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX media_playback_history_id_idx ON media_playback_history(history_id);
+CREATE INDEX media_playback_history_recent_idx
+ON media_playback_history(user_scope, deleted_at, last_event_at DESC);
+CREATE INDEX media_playback_history_media_idx
+ON media_playback_history(user_scope, media_uuid, deleted_at, last_event_at DESC);
+CREATE INDEX media_playback_history_active_idx
+ON media_playback_history(user_scope, ended_at, deleted_at, last_event_at DESC);
+CREATE INDEX media_playback_history_retention_idx
+ON media_playback_history(user_scope, last_event_at);
+
+-- Existing installations are backfilled without changing media_list.
+INSERT INTO media_file_profile(
+    media_uuid, source_key, source_url, creator_name, created_at, updated_at
+)
+SELECT
+    uuid,
+    CASE
+        WHEN platform != '' AND content_id != '' THEN platform || ':' || content_id
+        WHEN download_id != '' THEN 'download:' || download_id
+        ELSE ''
+    END,
+    page_url,
+    IFNULL(author, ''),
+    create_time,
+    update_time
+FROM media_list;
+
+INSERT INTO media_user_state(
+    user_scope, media_uuid, user_rating, rated_at, favorite_at, last_played_at,
+    watch_progress_ms, recommend_enabled, play_count, like_count, collect_count,
+    play_weight, updated_at
+)
+SELECT
+    'local', uuid, user_rating, rated_at, favorite_at, last_played_at,
+    watch_progress_ms, recommend_enabled, play_count, like_count, collect_count,
+    play_weight, update_time
+FROM media_list;
+
+INSERT INTO media_external_id(
+    media_uuid, provider, id_type, external_id, canonical_url, confidence,
+    metadata_json, updated_at
+)
+SELECT uuid, platform, 'content_id', content_id, page_url, 1, '{}', update_time
+FROM media_list
+WHERE platform != '' AND content_id != '';
+
+INSERT INTO media_external_id(
+    media_uuid, provider, id_type, external_id, canonical_url, confidence,
+    metadata_json, updated_at
+)
+SELECT uuid, CASE WHEN platform = '' THEN 'app' ELSE platform END,
+       'download_id', download_id, page_url, 1, '{}', update_time
+FROM media_list
+WHERE download_id != '';
+
+INSERT INTO media_metadata_profile(
+    media_uuid, plot, runtime_ms, metadata_source, updated_at
+)
+SELECT uuid, description, duration_ms, 'legacy', update_time
+FROM media_list
+WHERE description IS NOT NULL OR duration_ms > 0;
+
+INSERT INTO jdcr_schema_state(state_key, applied_at)
+VALUES ('media_v6_backfill', CAST(strftime('%s', 'now') AS INTEGER) * 1000);

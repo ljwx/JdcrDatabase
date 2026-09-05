@@ -90,6 +90,8 @@ CREATE TABLE media_list (
 -- 关键步骤：添加唯一约束，防止重复插入相同文件或UUID
 CREATE UNIQUE INDEX media_list_uuid_idx ON media_list(uuid);
 CREATE UNIQUE INDEX media_list_path_idx ON media_list(file_path);
+CREATE INDEX media_list_file_name_lookup_idx ON media_list(file_name COLLATE NOCASE);
+CREATE INDEX media_list_page_url_lookup_idx ON media_list(page_url);
 
 -- 关键步骤：组合索引优化分类查询和状态查询，提升分页加载速度
 CREATE INDEX media_list_status_time_idx ON media_list(status, create_time DESC);
@@ -219,7 +221,6 @@ SET file_name = :fileName,
     media_height = :mediaHeight,
     media_rotation = :mediaRotation,
     source_created_time = :sourceCreatedTime,
-    create_time = :sourceCreatedTime,
     update_time = :updateTime,
     status = 0
 WHERE file_path = :filePath;
@@ -733,6 +734,21 @@ SET recommend_enabled = :recommendEnabled,
     update_time = :updatedAt
 WHERE uuid = :uuid;
 
+updateLegacyUserState:
+UPDATE media_list
+SET user_rating = :userRating,
+    rated_at = :ratedAt,
+    favorite_at = :favoriteAt,
+    last_played_at = :lastPlayedAt,
+    watch_progress_ms = :watchProgressMs,
+    recommend_enabled = :recommendEnabled,
+    play_count = :playCount,
+    like_count = :likeCount,
+    collect_count = :collectCount,
+    play_weight = CAST(:playWeight AS INTEGER),
+    update_time = :updatedAt
+WHERE uuid = :uuid;
+
 selectFavorites:
 SELECT
     id,
@@ -1044,6 +1060,188 @@ FROM media_list
 WHERE status = 0
 ORDER BY create_time DESC
 LIMIT :limit OFFSET :offset;
+
+selectMediaForSnapshotExport:
+SELECT * FROM media_list
+WHERE id > :afterRowId AND id <= :maxRowIdInclusive
+ORDER BY id
+LIMIT :limit;
+
+countMediaForSnapshotExport:
+SELECT count(*) FROM media_list;
+
+selectMaxMediaSnapshotCursor:
+SELECT IFNULL(MAX(id), 0) FROM media_list;
+
+searchMedia:
+SELECT m.*
+FROM media_list m
+LEFT JOIN media_file_profile f ON f.media_uuid = m.uuid
+LEFT JOIN media_metadata_profile p ON p.media_uuid = m.uuid
+WHERE m.status = 0
+  AND (:mediaType = '' OR m.media_type = :mediaType)
+  AND (:rootId = '' OR f.root_id = :rootId)
+  AND (
+    (:searchField = 'file_name' AND instr(lower(m.file_name), lower(:keyword)) > 0)
+    OR (:searchField = 'file_path' AND instr(lower(m.file_path), lower(:keyword)) > 0)
+    OR (:searchField = 'identity' AND instr(lower(f.identity_name), lower(:keyword)) > 0)
+    OR (:searchField = 'source_url' AND (
+        instr(lower(m.page_url), lower(:keyword)) > 0 OR instr(lower(f.source_url), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'title' AND (
+        instr(lower(IFNULL(m.title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.sub_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(p.original_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(p.sort_title, '')), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'creator' AND (
+        instr(lower(IFNULL(m.author, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.actor, '')), lower(:keyword)) > 0
+        OR instr(lower(f.creator_name), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'external_id' AND EXISTS (
+        SELECT 1 FROM media_external_id e
+        WHERE e.media_uuid = m.uuid AND instr(lower(e.external_id), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'any' AND (
+        instr(lower(m.file_name), lower(:keyword)) > 0
+        OR instr(lower(m.file_path), lower(:keyword)) > 0
+        OR instr(lower(m.page_url), lower(:keyword)) > 0
+        OR instr(lower(f.source_url), lower(:keyword)) > 0
+        OR instr(lower(f.identity_name), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.sub_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(p.original_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.author, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.actor, '')), lower(:keyword)) > 0
+        OR instr(lower(f.creator_name), lower(:keyword)) > 0
+        OR EXISTS (
+            SELECT 1 FROM media_external_id e
+            WHERE e.media_uuid = m.uuid AND instr(lower(e.external_id), lower(:keyword)) > 0
+        )
+    ))
+  )
+ORDER BY m.update_time DESC, m.id DESC
+LIMIT :limit OFFSET :offset;
+
+countSearchMedia:
+SELECT count(*)
+FROM media_list m
+LEFT JOIN media_file_profile f ON f.media_uuid = m.uuid
+LEFT JOIN media_metadata_profile p ON p.media_uuid = m.uuid
+WHERE m.status = 0
+  AND (:mediaType = '' OR m.media_type = :mediaType)
+  AND (:rootId = '' OR f.root_id = :rootId)
+  AND (
+    (:searchField = 'file_name' AND instr(lower(m.file_name), lower(:keyword)) > 0)
+    OR (:searchField = 'file_path' AND instr(lower(m.file_path), lower(:keyword)) > 0)
+    OR (:searchField = 'identity' AND instr(lower(f.identity_name), lower(:keyword)) > 0)
+    OR (:searchField = 'source_url' AND (
+        instr(lower(m.page_url), lower(:keyword)) > 0 OR instr(lower(f.source_url), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'title' AND (
+        instr(lower(IFNULL(m.title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.sub_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(p.original_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(p.sort_title, '')), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'creator' AND (
+        instr(lower(IFNULL(m.author, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.actor, '')), lower(:keyword)) > 0
+        OR instr(lower(f.creator_name), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'external_id' AND EXISTS (
+        SELECT 1 FROM media_external_id e
+        WHERE e.media_uuid = m.uuid AND instr(lower(e.external_id), lower(:keyword)) > 0
+    ))
+    OR (:searchField = 'any' AND (
+        instr(lower(m.file_name), lower(:keyword)) > 0
+        OR instr(lower(m.file_path), lower(:keyword)) > 0
+        OR instr(lower(m.page_url), lower(:keyword)) > 0
+        OR instr(lower(f.source_url), lower(:keyword)) > 0
+        OR instr(lower(f.identity_name), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.sub_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(p.original_title, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.author, '')), lower(:keyword)) > 0
+        OR instr(lower(IFNULL(m.actor, '')), lower(:keyword)) > 0
+        OR instr(lower(f.creator_name), lower(:keyword)) > 0
+        OR EXISTS (
+            SELECT 1 FROM media_external_id e
+            WHERE e.media_uuid = m.uuid AND instr(lower(e.external_id), lower(:keyword)) > 0
+        )
+    ))
+  );
+
+selectMediaByFolder:
+SELECT m.*
+FROM media_list m
+JOIN media_file_profile f ON f.media_uuid = m.uuid
+WHERE m.status = 0
+  AND f.root_id = :rootId
+  AND (
+    (:recursive != 0 AND (
+        :relativePath = '' OR f.relative_path = :relativePath
+        OR instr(f.relative_path, :relativePath || '/') = 1
+    ))
+    OR (:recursive = 0 AND (
+        (:relativePath = '' AND instr(f.relative_path, '/') = 0)
+        OR (:relativePath != '' AND instr(f.relative_path, :relativePath || '/') = 1
+            AND instr(substr(f.relative_path, length(:relativePath) + 2), '/') = 0)
+    ))
+  )
+ORDER BY f.relative_path
+LIMIT :limit OFFSET :offset;
+
+countMediaByFolder:
+SELECT count(*)
+FROM media_list m
+JOIN media_file_profile f ON f.media_uuid = m.uuid
+WHERE m.status = 0
+  AND f.root_id = :rootId
+  AND (
+    (:recursive != 0 AND (
+        :relativePath = '' OR f.relative_path = :relativePath
+        OR instr(f.relative_path, :relativePath || '/') = 1
+    ))
+    OR (:recursive = 0 AND (
+        (:relativePath = '' AND instr(f.relative_path, '/') = 0)
+        OR (:relativePath != '' AND instr(f.relative_path, :relativePath || '/') = 1
+            AND instr(substr(f.relative_path, length(:relativePath) + 2), '/') = 0)
+    ))
+  );
+
+selectByFileName:
+SELECT * FROM media_list
+WHERE file_name = :fileName COLLATE NOCASE AND status = 0
+ORDER BY update_time DESC, id DESC
+LIMIT :limit OFFSET :offset;
+
+countByFileName:
+SELECT count(*) FROM media_list
+WHERE file_name = :fileName COLLATE NOCASE AND status = 0;
+
+selectBySourceUrl:
+SELECT m.*
+FROM media_list m
+JOIN (
+    SELECT uuid AS media_uuid FROM media_list WHERE page_url = :sourceUrl
+    UNION
+    SELECT media_uuid FROM media_file_profile WHERE source_url = :sourceUrl
+) matched ON matched.media_uuid = m.uuid
+WHERE m.status = 0
+ORDER BY m.update_time DESC, m.id DESC
+LIMIT :limit OFFSET :offset;
+
+countBySourceUrl:
+SELECT count(*)
+FROM media_list m
+JOIN (
+    SELECT uuid AS media_uuid FROM media_list WHERE page_url = :sourceUrl
+    UNION
+    SELECT media_uuid FROM media_file_profile WHERE source_url = :sourceUrl
+) matched ON matched.media_uuid = m.uuid
+WHERE m.status = 0;
 
 updateStatus:
 -- 软删除/恢复：通过状态位控制，不直接物理删除

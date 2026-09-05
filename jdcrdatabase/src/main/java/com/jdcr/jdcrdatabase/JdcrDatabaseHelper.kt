@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal object JdcrDatabaseHelper {
     private const val DB_NAME = "JdcrDatabase.db"
@@ -34,24 +35,21 @@ internal object JdcrDatabaseHelper {
             context = JdcrAppUtils.getAppContext(),
             name = DB_NAME,
             callback = object : AndroidSqliteDriver.Callback(JdcrDatabase.Schema) {
+                override fun onConfigure(db: SupportSQLiteDatabase) {
+                    super.onConfigure(db)
+                    db.setForeignKeyConstraintsEnabled(true)
+                }
+
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
                     JdcrDatabaseLog.i("database created, schema=${JdcrDatabase.Schema.version}")
-                    JdcrSchemaPatch.apply(db)
+                    JdcrSchemaPatch.applyAndVerify(db)
                 }
 
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
                     JdcrDatabaseLog.i("database upgrade $oldVersion -> $newVersion")
-                    runCatching {
-                        super.onUpgrade(db, oldVersion, newVersion)
-                    }.onFailure { error ->
-                        JdcrDatabaseLog.e(
-                            "sqldelight migrate failed $oldVersion->$newVersion, try schema patch",
-                            error,
-                        )
-                    }
-                    // 幂等补丁：即使部分 ADD COLUMN 已在旧库存在，也能继续补齐缺列
-                    JdcrSchemaPatch.apply(db)
+                    super.onUpgrade(db, oldVersion, newVersion)
+                    JdcrSchemaPatch.applyAndVerify(db)
                     JdcrDatabaseLog.i("database upgrade finished $oldVersion -> $newVersion")
                 }
 
@@ -65,8 +63,7 @@ internal object JdcrDatabaseHelper {
 
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
-                    // 打开时再幂等补一次，覆盖“版本已升但列未补齐”的中间态
-                    JdcrSchemaPatch.apply(db)
+                    JdcrSchemaPatch.applyAndVerifyIfNeeded(db)
                     // 关键步骤：WAL + NORMAL 在移动端可兼顾并发和落盘性能
                     db.query("PRAGMA journal_mode=WAL").use { /* no-op */ }
                     db.execSQL("PRAGMA synchronous=NORMAL;")
@@ -79,8 +76,10 @@ internal object JdcrDatabaseHelper {
 
     suspend fun <T> withWriteTransaction(block: () -> T): T {
         // 关键步骤：串行化写入，降低并发写锁冲突概率
-        return writeMutex.withLock {
-            db.transactionWithResult { block() }
+        return withContext(Dispatchers.IO) {
+            writeMutex.withLock {
+                db.transactionWithResult { block() }
+            }
         }
     }
 

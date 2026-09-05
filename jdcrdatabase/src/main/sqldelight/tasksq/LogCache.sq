@@ -40,47 +40,95 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 selectLogs:
 -- 全量分页查询，按时间倒序（最新日志优先）
 SELECT * FROM log_cache
-ORDER BY timestamp DESC
+ORDER BY timestamp DESC, id DESC
 LIMIT :limit OFFSET :offset;
 
 selectByFeature:
 -- 按功能模块筛选（例如 camera / net / db）
 SELECT * FROM log_cache
 WHERE feature = :feature
-ORDER BY timestamp DESC
+ORDER BY timestamp DESC, id DESC
 LIMIT :limit OFFSET :offset;
 
 selectByPrefix:
 -- 按日志前缀筛选（例如 ct / home / pay）
 SELECT * FROM log_cache
 WHERE prefix = :prefix
-ORDER BY timestamp DESC
+ORDER BY timestamp DESC, id DESC
 LIMIT :limit OFFSET :offset;
 
 selectByLevel:
 -- 查询某级别及以上日志，常用于问题排查（如 >= error）
 SELECT * FROM log_cache
 WHERE level >= :level
-ORDER BY timestamp DESC
+ORDER BY timestamp DESC, id DESC
 LIMIT :limit OFFSET :offset;
+
+selectFilteredLogs:
+SELECT * FROM log_cache
+WHERE (:logTag = '' OR log_tag = :logTag)
+  AND (:prefix = '' OR prefix = :prefix)
+  AND (:feature = '' OR feature = :feature)
+  AND (:suffix = '' OR suffix = :suffix)
+  AND (:minLevelEnabled = 0 OR level >= :minLevel)
+  AND timestamp >= :startTs
+  AND timestamp <= :endTs
+  AND (:versionCodeEnabled = 0 OR version_code = :versionCode)
+  AND (:versionName = '' OR version_name = :versionName)
+  AND (
+    :keyword = ''
+    OR instr(lower(log_tag), lower(:keyword)) > 0
+    OR instr(lower(message), lower(:keyword)) > 0
+    OR instr(lower(IFNULL(throwable, '')), lower(:keyword)) > 0
+    OR instr(lower(prefix), lower(:keyword)) > 0
+    OR instr(lower(feature), lower(:keyword)) > 0
+    OR instr(lower(suffix), lower(:keyword)) > 0
+    OR instr(lower(version_name), lower(:keyword)) > 0
+    OR instr(lower(IFNULL(extra_data, '')), lower(:keyword)) > 0
+  )
+ORDER BY timestamp DESC, id DESC
+LIMIT :limit OFFSET :offset;
+
+countFilteredLogs:
+SELECT count(*) FROM log_cache
+WHERE (:logTag = '' OR log_tag = :logTag)
+  AND (:prefix = '' OR prefix = :prefix)
+  AND (:feature = '' OR feature = :feature)
+  AND (:suffix = '' OR suffix = :suffix)
+  AND (:minLevelEnabled = 0 OR level >= :minLevel)
+  AND timestamp >= :startTs
+  AND timestamp <= :endTs
+  AND (:versionCodeEnabled = 0 OR version_code = :versionCode)
+  AND (:versionName = '' OR version_name = :versionName)
+  AND (
+    :keyword = ''
+    OR instr(lower(log_tag), lower(:keyword)) > 0
+    OR instr(lower(message), lower(:keyword)) > 0
+    OR instr(lower(IFNULL(throwable, '')), lower(:keyword)) > 0
+    OR instr(lower(prefix), lower(:keyword)) > 0
+    OR instr(lower(feature), lower(:keyword)) > 0
+    OR instr(lower(suffix), lower(:keyword)) > 0
+    OR instr(lower(version_name), lower(:keyword)) > 0
+    OR instr(lower(IFNULL(extra_data, '')), lower(:keyword)) > 0
+  );
 
 selectByTimeRange:
 -- 按时间范围读取日志（闭区间）
 SELECT * FROM log_cache
 WHERE timestamp >= :startTs AND timestamp <= :endTs
-ORDER BY timestamp DESC;
+ORDER BY timestamp DESC, id DESC;
 
 selectByTagAndTimeRange:
 -- 按完整 tag + 时间范围读取日志
 SELECT * FROM log_cache
 WHERE log_tag = :tag AND timestamp >= :startTs AND timestamp <= :endTs
-ORDER BY timestamp DESC;
+ORDER BY timestamp DESC, id DESC;
 
 selectByFeatureAndTimeRange:
 -- 按 feature + 时间范围读取日志
 SELECT * FROM log_cache
 WHERE feature = :feature AND timestamp >= :startTs AND timestamp <= :endTs
-ORDER BY timestamp DESC;
+ORDER BY timestamp DESC, id DESC;
 
 deleteOldLogs:
 DELETE FROM log_cache
@@ -91,9 +139,21 @@ deleteLogsOverLimit:
 DELETE FROM log_cache
 WHERE id NOT IN (
     SELECT id FROM log_cache
-    ORDER BY timestamp DESC
+    ORDER BY timestamp DESC, id DESC
     LIMIT :limit
 );
 
+deleteByTag:
+DELETE FROM log_cache WHERE log_tag = :tag;
+
+deleteByPrefix:
+DELETE FROM log_cache WHERE prefix = :prefix;
+
+deleteByFeature:
+DELETE FROM log_cache WHERE feature = :feature;
+
 clearAll:
 DELETE FROM log_cache;
+
+selectChanges:
+SELECT changes();

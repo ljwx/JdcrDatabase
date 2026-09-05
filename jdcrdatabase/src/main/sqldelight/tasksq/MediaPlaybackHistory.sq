@@ -1,0 +1,127 @@
+CREATE TABLE media_playback_history (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    history_id TEXT NOT NULL,
+    user_scope TEXT NOT NULL DEFAULT 'local',
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    started_at INTEGER NOT NULL DEFAULT 0,
+    last_event_at INTEGER NOT NULL DEFAULT 0,
+    ended_at INTEGER NOT NULL DEFAULT 0,
+    start_position_ms INTEGER NOT NULL DEFAULT 0,
+    end_position_ms INTEGER NOT NULL DEFAULT 0,
+    watched_duration_ms INTEGER NOT NULL DEFAULT 0,
+    media_duration_ms INTEGER NOT NULL DEFAULT 0,
+    playback_speed REAL NOT NULL DEFAULT 1,
+    completed INTEGER NOT NULL DEFAULT 0,
+    device_id TEXT NOT NULL DEFAULT '',
+    client_id TEXT NOT NULL DEFAULT '',
+    context_type TEXT NOT NULL DEFAULT '',
+    context_id TEXT NOT NULL DEFAULT '',
+    source_uri TEXT NOT NULL DEFAULT '',
+    stop_reason TEXT NOT NULL DEFAULT '',
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    deleted_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX media_playback_history_id_idx ON media_playback_history(history_id);
+CREATE INDEX media_playback_history_recent_idx
+ON media_playback_history(user_scope, deleted_at, last_event_at DESC);
+CREATE INDEX media_playback_history_media_idx
+ON media_playback_history(user_scope, media_uuid, deleted_at, last_event_at DESC);
+CREATE INDEX media_playback_history_active_idx
+ON media_playback_history(user_scope, ended_at, deleted_at, last_event_at DESC);
+CREATE INDEX media_playback_history_retention_idx
+ON media_playback_history(user_scope, last_event_at);
+
+insertPlaybackHistoryIfAbsent:
+INSERT OR IGNORE INTO media_playback_history(
+    history_id, user_scope, media_uuid, started_at, last_event_at, ended_at,
+    start_position_ms, end_position_ms, watched_duration_ms, media_duration_ms,
+    playback_speed, completed, device_id, client_id, context_type, context_id,
+    source_uri, stop_reason, extension_json, deleted_at, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updatePlaybackHistory:
+UPDATE media_playback_history
+SET user_scope = :user_scope,
+    media_uuid = :media_uuid,
+    started_at = :started_at,
+    last_event_at = :last_event_at,
+    ended_at = :ended_at,
+    start_position_ms = :start_position_ms,
+    end_position_ms = :end_position_ms,
+    watched_duration_ms = :watched_duration_ms,
+    media_duration_ms = :media_duration_ms,
+    playback_speed = :playback_speed,
+    completed = :completed,
+    device_id = :device_id,
+    client_id = :client_id,
+    context_type = :context_type,
+    context_id = :context_id,
+    source_uri = :source_uri,
+    stop_reason = :stop_reason,
+    extension_json = :extension_json,
+    deleted_at = :deleted_at,
+    created_at = :created_at,
+    updated_at = :updated_at
+WHERE history_id = :history_id;
+
+selectPlaybackHistory:
+SELECT * FROM media_playback_history WHERE history_id = :historyId;
+
+selectRecentPlaybackHistory:
+SELECT h.*
+FROM media_playback_history h
+JOIN media_list m ON m.uuid = h.media_uuid
+WHERE h.user_scope = :userScope
+  AND h.deleted_at = 0
+  AND (:mediaType = '' OR m.media_type = :mediaType)
+ORDER BY h.last_event_at DESC, h.id DESC
+LIMIT :limit OFFSET :offset;
+
+selectPlaybackHistoryForMedia:
+SELECT * FROM media_playback_history
+WHERE user_scope = :userScope AND media_uuid = :mediaUuid AND deleted_at = 0
+ORDER BY last_event_at DESC, id DESC
+LIMIT :limit OFFSET :offset;
+
+selectActivePlaybackHistory:
+SELECT * FROM media_playback_history
+WHERE user_scope = :userScope AND ended_at = 0 AND deleted_at = 0
+ORDER BY last_event_at DESC, id DESC
+LIMIT :limit OFFSET :offset;
+
+countPlaybackHistory:
+SELECT count(*) FROM media_playback_history
+WHERE user_scope = :userScope AND deleted_at = 0;
+
+softDeletePlaybackHistory:
+UPDATE media_playback_history
+SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE history_id = :historyId;
+
+clearPlaybackHistory:
+UPDATE media_playback_history
+SET deleted_at = :deletedAt, updated_at = :deletedAt
+WHERE user_scope = :userScope AND deleted_at = 0;
+
+deletePlaybackHistoryBefore:
+DELETE FROM media_playback_history
+WHERE user_scope = :userScope AND last_event_at < :beforeTimestamp;
+
+deletePlaybackHistoryForMedia:
+DELETE FROM media_playback_history WHERE media_uuid = :mediaUuid;
+
+selectPlaybackHistoryForSnapshotExport:
+SELECT * FROM media_playback_history
+WHERE user_scope = :userScope AND id > :afterRowId AND id <= :maxRowIdInclusive
+ORDER BY id
+LIMIT :limit;
+
+countPlaybackHistoryForSnapshotExport:
+SELECT count(*) FROM media_playback_history WHERE user_scope = :userScope;
+
+selectMaxPlaybackHistorySnapshotCursor:
+SELECT IFNULL(MAX(id), 0) FROM media_playback_history WHERE user_scope = :userScope;

@@ -1,0 +1,7 @@
+CREATE TABLE jdcr_schema_state (
+    state_key TEXT NOT NULL PRIMARY KEY,
+    applied_at INTEGER NOT NULL DEFAULT 0
+);
+
+selectSchemaState:
+SELECT * FROM jdcr_schema_state WHERE state_key = :stateKey;

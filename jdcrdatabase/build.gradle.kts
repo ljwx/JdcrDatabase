@@ -41,10 +41,12 @@ sqldelight {
 }
 
 dependencies {
+    api(project(":media-contract"))
     api(jdcr.jdcr.dev.base)
     implementation(jdcr.sqldelight.runtime)
     implementation(libs.sqldelight.android.driver)
     testImplementation(libs.junit)
+    testImplementation(libs.sqldelight.sqlite.driver)
 }
 
 afterEvaluate {
@@ -52,11 +54,9 @@ afterEvaluate {
         publications {
             create<MavenPublication>("release") {
                 from(components["release"]) //release debug
-                // JitPack 会自动填充 groupId 和 version，
-                // 但为了本地测试，你可以保留这些：
-                groupId = "com.github.jdcr"
+                groupId = project.group.toString()
                 artifactId = "database"
-                version = "1.0.0-SNAPSHOT"
+                version = project.version.toString()
             }
         }
     }

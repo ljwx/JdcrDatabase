@@ -31,3 +31,4 @@ dependencyResolutionManagement {
 rootProject.name = "JdcrDatabase"
 include(":app")
 include(":jdcrdatabase")
+include(":media-contract")

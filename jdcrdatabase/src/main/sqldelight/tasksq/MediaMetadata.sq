@@ -1,0 +1,340 @@
+CREATE TABLE media_metadata_profile (
+    media_uuid TEXT NOT NULL PRIMARY KEY REFERENCES media_list(uuid) ON DELETE CASCADE,
+    original_title TEXT,
+    sort_title TEXT,
+    alternate_titles_json TEXT NOT NULL DEFAULT '[]',
+    release_date TEXT,
+    release_year INTEGER,
+    end_date TEXT,
+    original_language TEXT,
+    spoken_languages_json TEXT NOT NULL DEFAULT '[]',
+    countries_json TEXT NOT NULL DEFAULT '[]',
+    genres_json TEXT NOT NULL DEFAULT '[]',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    keywords_json TEXT NOT NULL DEFAULT '[]',
+    plot TEXT,
+    tagline TEXT,
+    certification TEXT,
+    community_rating REAL NOT NULL DEFAULT 0,
+    rating_count INTEGER NOT NULL DEFAULT 0,
+    critic_rating REAL NOT NULL DEFAULT 0,
+    runtime_ms INTEGER NOT NULL DEFAULT 0,
+    edition TEXT,
+    production_status TEXT,
+    studios_json TEXT NOT NULL DEFAULT '[]',
+    networks_json TEXT NOT NULL DEFAULT '[]',
+    directors_json TEXT NOT NULL DEFAULT '[]',
+    writers_json TEXT NOT NULL DEFAULT '[]',
+    producers_json TEXT NOT NULL DEFAULT '[]',
+    cast_json TEXT NOT NULL DEFAULT '[]',
+    album TEXT,
+    album_artist TEXT,
+    composer TEXT,
+    lyricist TEXT,
+    disc_number INTEGER,
+    track_number INTEGER,
+    season_number INTEGER,
+    episode_number INTEGER,
+    absolute_episode_number INTEGER,
+    aired_order INTEGER,
+    display_order TEXT,
+    metadata_source TEXT NOT NULL DEFAULT '',
+    metadata_language TEXT,
+    confidence REAL NOT NULL DEFAULT 0,
+    locked_fields_json TEXT NOT NULL DEFAULT '[]',
+    extension_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_metadata_profile_year_idx ON media_metadata_profile(release_year, media_uuid);
+CREATE INDEX media_metadata_profile_sort_title_idx ON media_metadata_profile(sort_title, media_uuid);
+
+CREATE TABLE media_metadata_extension (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    namespace TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    source TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(media_uuid, namespace)
+);
+
+CREATE INDEX media_metadata_extension_source_idx ON media_metadata_extension(source, namespace);
+
+CREATE TABLE media_artwork (
+    artwork_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    remote_url TEXT,
+    local_path TEXT,
+    language TEXT,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    score REAL NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX media_artwork_media_idx ON media_artwork(media_uuid, kind, sort_order);
+
+CREATE TABLE media_credit (
+    credit_id TEXT NOT NULL PRIMARY KEY,
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    person_name TEXT NOT NULL,
+    role_type TEXT NOT NULL,
+    character_name TEXT,
+    provider TEXT,
+    external_id TEXT,
+    profile_url TEXT,
+    image_url TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX media_credit_media_idx ON media_credit(media_uuid, role_type, sort_order);
+CREATE INDEX media_credit_person_idx ON media_credit(person_name COLLATE NOCASE);
+
+CREATE TABLE media_file_stream (
+    media_uuid TEXT NOT NULL REFERENCES media_list(uuid) ON DELETE CASCADE,
+    stream_index INTEGER NOT NULL,
+    stream_type TEXT NOT NULL,
+    codec TEXT NOT NULL DEFAULT '',
+    language TEXT,
+    title TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 0,
+    channels INTEGER NOT NULL DEFAULT 0,
+    sample_rate INTEGER NOT NULL DEFAULT 0,
+    media_width INTEGER NOT NULL DEFAULT 0,
+    media_height INTEGER NOT NULL DEFAULT 0,
+    frame_rate REAL NOT NULL DEFAULT 0,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    is_forced INTEGER NOT NULL DEFAULT 0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY(media_uuid, stream_index)
+);
+
+insertMetadataProfileIfAbsent:
+INSERT OR IGNORE INTO media_metadata_profile(
+    media_uuid, original_title, sort_title, alternate_titles_json, release_date,
+    release_year, end_date, original_language, spoken_languages_json, countries_json,
+    genres_json, tags_json, keywords_json, plot, tagline, certification,
+    community_rating, rating_count, critic_rating, runtime_ms, edition,
+    production_status, studios_json, networks_json, directors_json, writers_json,
+    producers_json, cast_json, album, album_artist, composer, lyricist, disc_number,
+    track_number, season_number, episode_number, absolute_episode_number, aired_order,
+    display_order, metadata_source, metadata_language, confidence, locked_fields_json,
+    extension_json, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateMetadataProfile:
+UPDATE media_metadata_profile
+SET original_title = :original_title,
+    sort_title = :sort_title,
+    alternate_titles_json = :alternate_titles_json,
+    release_date = :release_date,
+    release_year = :release_year,
+    end_date = :end_date,
+    original_language = :original_language,
+    spoken_languages_json = :spoken_languages_json,
+    countries_json = :countries_json,
+    genres_json = :genres_json,
+    tags_json = :tags_json,
+    keywords_json = :keywords_json,
+    plot = :plot,
+    tagline = :tagline,
+    certification = :certification,
+    community_rating = :community_rating,
+    rating_count = :rating_count,
+    critic_rating = :critic_rating,
+    runtime_ms = :runtime_ms,
+    edition = :edition,
+    production_status = :production_status,
+    studios_json = :studios_json,
+    networks_json = :networks_json,
+    directors_json = :directors_json,
+    writers_json = :writers_json,
+    producers_json = :producers_json,
+    cast_json = :cast_json,
+    album = :album,
+    album_artist = :album_artist,
+    composer = :composer,
+    lyricist = :lyricist,
+    disc_number = :disc_number,
+    track_number = :track_number,
+    season_number = :season_number,
+    episode_number = :episode_number,
+    absolute_episode_number = :absolute_episode_number,
+    aired_order = :aired_order,
+    display_order = :display_order,
+    metadata_source = :metadata_source,
+    metadata_language = :metadata_language,
+    confidence = :confidence,
+    locked_fields_json = :locked_fields_json,
+    extension_json = :extension_json,
+    updated_at = :updated_at
+WHERE media_uuid = :media_uuid;
+
+selectMetadataProfile:
+SELECT * FROM media_metadata_profile WHERE media_uuid = :mediaUuid;
+
+selectMetadataProfiles:
+SELECT * FROM media_metadata_profile WHERE media_uuid IN :mediaUuids;
+
+deleteMetadataProfile:
+DELETE FROM media_metadata_profile WHERE media_uuid = :mediaUuid;
+
+insertMetadataExtensionIfAbsent:
+INSERT OR IGNORE INTO media_metadata_extension(
+    media_uuid, namespace, schema_version, source, confidence, payload_json, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updateMetadataExtension:
+UPDATE media_metadata_extension
+SET schema_version = :schema_version,
+    source = :source,
+    confidence = :confidence,
+    payload_json = :payload_json,
+    updated_at = :updated_at
+WHERE media_uuid = :media_uuid AND namespace = :namespace;
+
+selectMetadataExtension:
+SELECT * FROM media_metadata_extension
+WHERE media_uuid = :mediaUuid AND namespace = :namespace;
+
+selectMetadataExtensions:
+SELECT * FROM media_metadata_extension
+WHERE media_uuid = :mediaUuid
+ORDER BY namespace;
+
+selectMetadataExtensionsForMediaUuids:
+SELECT * FROM media_metadata_extension
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, namespace;
+
+deleteMetadataExtension:
+DELETE FROM media_metadata_extension
+WHERE media_uuid = :mediaUuid AND namespace = :namespace;
+
+deleteMetadataExtensionsForMedia:
+DELETE FROM media_metadata_extension WHERE media_uuid = :mediaUuid;
+
+insertArtworkIfAbsent:
+INSERT OR IGNORE INTO media_artwork(
+    artwork_id, media_uuid, kind, source, remote_url, local_path, language,
+    media_width, media_height, score, sort_order, metadata_json, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateArtwork:
+UPDATE media_artwork
+SET media_uuid = :media_uuid,
+    kind = :kind,
+    source = :source,
+    remote_url = :remote_url,
+    local_path = :local_path,
+    language = :language,
+    media_width = :media_width,
+    media_height = :media_height,
+    score = :score,
+    sort_order = :sort_order,
+    metadata_json = :metadata_json,
+    updated_at = :updated_at
+WHERE artwork_id = :artwork_id;
+
+selectArtwork:
+SELECT * FROM media_artwork
+WHERE media_uuid = :mediaUuid
+ORDER BY kind, sort_order, score DESC;
+
+selectArtworkForMediaUuids:
+SELECT * FROM media_artwork
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, kind, sort_order, score DESC;
+
+deleteArtwork:
+DELETE FROM media_artwork WHERE artwork_id = :artworkId;
+
+deleteArtworkForMedia:
+DELETE FROM media_artwork WHERE media_uuid = :mediaUuid;
+
+insertCreditIfAbsent:
+INSERT OR IGNORE INTO media_credit(
+    credit_id, media_uuid, person_name, role_type, character_name, provider,
+    external_id, profile_url, image_url, sort_order, metadata_json
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateCredit:
+UPDATE media_credit
+SET media_uuid = :media_uuid,
+    person_name = :person_name,
+    role_type = :role_type,
+    character_name = :character_name,
+    provider = :provider,
+    external_id = :external_id,
+    profile_url = :profile_url,
+    image_url = :image_url,
+    sort_order = :sort_order,
+    metadata_json = :metadata_json
+WHERE credit_id = :credit_id;
+
+selectCredits:
+SELECT * FROM media_credit
+WHERE media_uuid = :mediaUuid
+ORDER BY role_type, sort_order, person_name COLLATE NOCASE;
+
+selectCreditsForMediaUuids:
+SELECT * FROM media_credit
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, role_type, sort_order, person_name COLLATE NOCASE;
+
+deleteCredit:
+DELETE FROM media_credit WHERE credit_id = :creditId;
+
+deleteCreditsForMedia:
+DELETE FROM media_credit WHERE media_uuid = :mediaUuid;
+
+insertFileStreamIfAbsent:
+INSERT OR IGNORE INTO media_file_stream(
+    media_uuid, stream_index, stream_type, codec, language, title, duration_ms,
+    bitrate, channels, sample_rate, media_width, media_height, frame_rate,
+    is_default, is_forced, metadata_json
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateFileStream:
+UPDATE media_file_stream
+SET stream_type = :stream_type,
+    codec = :codec,
+    language = :language,
+    title = :title,
+    duration_ms = :duration_ms,
+    bitrate = :bitrate,
+    channels = :channels,
+    sample_rate = :sample_rate,
+    media_width = :media_width,
+    media_height = :media_height,
+    frame_rate = :frame_rate,
+    is_default = :is_default,
+    is_forced = :is_forced,
+    metadata_json = :metadata_json
+WHERE media_uuid = :media_uuid AND stream_index = :stream_index;
+
+selectFileStreams:
+SELECT * FROM media_file_stream
+WHERE media_uuid = :mediaUuid
+ORDER BY stream_index;
+
+selectFileStreamsForMediaUuids:
+SELECT * FROM media_file_stream
+WHERE media_uuid IN :mediaUuids
+ORDER BY media_uuid, stream_index;
+
+deleteFileStreams:
+DELETE FROM media_file_stream WHERE media_uuid = :mediaUuid;
