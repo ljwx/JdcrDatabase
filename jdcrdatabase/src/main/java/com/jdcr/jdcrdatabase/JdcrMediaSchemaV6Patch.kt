@@ -22,8 +22,9 @@ internal object JdcrMediaSchemaV6Patch {
         requiredColumns.forEach { (table, expected) ->
             val actual = tableColumns(db, table)
             check(actual.isNotEmpty()) { "missing database table: $table" }
-            check(actual == expected) {
-                "column signature mismatch in $table; expected=$expected, actual=$actual"
+            val missing = missingRequiredColumns(actual, expected)
+            check(missing.isEmpty()) {
+                "missing required columns in $table: $missing; actual=$actual"
             }
         }
         requiredIndexes.forEach { index ->

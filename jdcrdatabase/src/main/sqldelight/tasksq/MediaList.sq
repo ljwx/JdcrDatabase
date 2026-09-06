@@ -1062,7 +1062,14 @@ ORDER BY create_time DESC
 LIMIT :limit OFFSET :offset;
 
 selectMediaForSnapshotExport:
-SELECT * FROM media_list
+SELECT
+    id, uuid, file_name, file_path, file_size, file_suffix, mimetype, media_type, source_from,
+    page_url, page_host, platform, content_id, download_id, privacy, media_form, user_rating,
+    rated_at, favorite_at, last_played_at, watch_progress_ms, recommend_enabled, series_id,
+    media_level, actor, publish_date, product_company, title, sub_title, description, cover_path,
+    duration_ms, media_width, media_height, media_rotation, source_created_time, create_time,
+    update_time, author, status, play_count, like_count, collect_count, play_weight
+FROM media_list
 WHERE id > :afterRowId AND id <= :maxRowIdInclusive
 ORDER BY id
 LIMIT :limit;
@@ -1074,7 +1081,14 @@ selectMaxMediaSnapshotCursor:
 SELECT IFNULL(MAX(id), 0) FROM media_list;
 
 searchMedia:
-SELECT m.*
+SELECT
+    m.id, m.uuid, m.file_name, m.file_path, m.file_size, m.file_suffix, m.mimetype, m.media_type,
+    m.source_from, m.page_url, m.page_host, m.platform, m.content_id, m.download_id, m.privacy,
+    m.media_form, m.user_rating, m.rated_at, m.favorite_at, m.last_played_at, m.watch_progress_ms,
+    m.recommend_enabled, m.series_id, m.media_level, m.actor, m.publish_date, m.product_company,
+    m.title, m.sub_title, m.description, m.cover_path, m.duration_ms, m.media_width, m.media_height,
+    m.media_rotation, m.source_created_time, m.create_time, m.update_time, m.author, m.status,
+    m.play_count, m.like_count, m.collect_count, m.play_weight
 FROM media_list m
 LEFT JOIN media_file_profile f ON f.media_uuid = m.uuid
 LEFT JOIN media_metadata_profile p ON p.media_uuid = m.uuid
@@ -1174,7 +1188,14 @@ WHERE m.status = 0
   );
 
 selectMediaByFolder:
-SELECT m.*
+SELECT
+    m.id, m.uuid, m.file_name, m.file_path, m.file_size, m.file_suffix, m.mimetype, m.media_type,
+    m.source_from, m.page_url, m.page_host, m.platform, m.content_id, m.download_id, m.privacy,
+    m.media_form, m.user_rating, m.rated_at, m.favorite_at, m.last_played_at, m.watch_progress_ms,
+    m.recommend_enabled, m.series_id, m.media_level, m.actor, m.publish_date, m.product_company,
+    m.title, m.sub_title, m.description, m.cover_path, m.duration_ms, m.media_width, m.media_height,
+    m.media_rotation, m.source_created_time, m.create_time, m.update_time, m.author, m.status,
+    m.play_count, m.like_count, m.collect_count, m.play_weight
 FROM media_list m
 JOIN media_file_profile f ON f.media_uuid = m.uuid
 WHERE m.status = 0
@@ -1212,7 +1233,14 @@ WHERE m.status = 0
   );
 
 selectByFileName:
-SELECT * FROM media_list
+SELECT
+    id, uuid, file_name, file_path, file_size, file_suffix, mimetype, media_type, source_from,
+    page_url, page_host, platform, content_id, download_id, privacy, media_form, user_rating,
+    rated_at, favorite_at, last_played_at, watch_progress_ms, recommend_enabled, series_id,
+    media_level, actor, publish_date, product_company, title, sub_title, description, cover_path,
+    duration_ms, media_width, media_height, media_rotation, source_created_time, create_time,
+    update_time, author, status, play_count, like_count, collect_count, play_weight
+FROM media_list
 WHERE file_name = :fileName COLLATE NOCASE AND status = 0
 ORDER BY update_time DESC, id DESC
 LIMIT :limit OFFSET :offset;
@@ -1222,7 +1250,14 @@ SELECT count(*) FROM media_list
 WHERE file_name = :fileName COLLATE NOCASE AND status = 0;
 
 selectBySourceUrl:
-SELECT m.*
+SELECT
+    m.id, m.uuid, m.file_name, m.file_path, m.file_size, m.file_suffix, m.mimetype, m.media_type,
+    m.source_from, m.page_url, m.page_host, m.platform, m.content_id, m.download_id, m.privacy,
+    m.media_form, m.user_rating, m.rated_at, m.favorite_at, m.last_played_at, m.watch_progress_ms,
+    m.recommend_enabled, m.series_id, m.media_level, m.actor, m.publish_date, m.product_company,
+    m.title, m.sub_title, m.description, m.cover_path, m.duration_ms, m.media_width, m.media_height,
+    m.media_rotation, m.source_created_time, m.create_time, m.update_time, m.author, m.status,
+    m.play_count, m.like_count, m.collect_count, m.play_weight
 FROM media_list m
 JOIN (
     SELECT uuid AS media_uuid FROM media_list WHERE page_url = :sourceUrl

@@ -35,8 +35,9 @@ internal object JdcrSchemaPatch {
         requiredColumns.forEach { (table, expected) ->
             val actual = tableColumns(db, table)
             check(actual.isNotEmpty()) { "missing database table: $table" }
-            check(actual == expected) {
-                "column signature mismatch in $table; expected=$expected, actual=$actual"
+            val missing = missingRequiredColumns(actual, expected)
+            check(missing.isEmpty()) {
+                "missing required columns in $table: $missing; actual=$actual"
             }
         }
         requiredIndexes.forEach { index ->
@@ -449,4 +450,9 @@ internal object JdcrSchemaPatch {
     private fun columns(value: String): List<String> = value.trim().split(Regex("\\s+"))
 
     private const val SCHEMA_READY = "jdcr_schema_ready_v6_1"
+}
+
+internal fun missingRequiredColumns(actual: List<String>, expected: List<String>): List<String> {
+    val actualNames = actual.toSet()
+    return expected.filterNot(actualNames::contains)
 }
