@@ -1,24 +1,29 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import com.jdcr.jdcrdatabase.nowMillis
 
-object JdcrDBFeatMediaPlaybackHistory {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaPlaybackHistoryQueries }
+open class JdcrDBFeatMediaPlaybackHistory internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaPlaybackHistory(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaPlaybackHistory = this
+    }
 
-    suspend fun upsert(history: JdcrDBMediaPlaybackHistory): Result<Unit> = dbResult {
+    private val queries get() = store.db.mediaPlaybackHistoryQueries
+
+    suspend fun upsert(history: JdcrDBMediaPlaybackHistory): Result<Unit> = store.result {
         validate(history)
-        JdcrDatabaseHelper.withWriteTransaction { upsertInCurrentTransaction(history) }
+        store.withWriteTransaction { upsertInCurrentTransaction(history) }
     }
 
     /** Atomically stores one playback session and an explicit resume-state patch. */
-    suspend fun upsert(write: JdcrDBMediaPlaybackWrite): Result<JdcrDBMediaUserState?> = dbResult {
+    suspend fun upsert(write: JdcrDBMediaPlaybackWrite): Result<JdcrDBMediaUserState?> = store.result {
         validate(write.history)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             upsertInCurrentTransaction(write.history)
             write.userStatePatch?.let {
-                JdcrDBFeatMediaUserState.patchInCurrentTransaction(
+                store.mediaUserState.patchInCurrentTransaction(
                     mediaUuid = write.history.mediaUuid,
                     userScope = write.history.userScope,
                     patch = it,
@@ -27,7 +32,7 @@ object JdcrDBFeatMediaPlaybackHistory {
         }
     }
 
-    fun query(historyId: String): Result<JdcrDBMediaPlaybackHistory?> = dbResult {
+    fun query(historyId: String): Result<JdcrDBMediaPlaybackHistory?> = store.result {
         require(historyId.isNotBlank()) { "historyId cannot be blank" }
         queries.selectPlaybackHistory(historyId).executeAsOneOrNull()?.toModel()
     }
@@ -37,7 +42,7 @@ object JdcrDBFeatMediaPlaybackHistory {
         mediaType: String = "",
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaPlaybackHistory>> = dbResult {
+    ): Result<List<JdcrDBMediaPlaybackHistory>> = store.result {
         requireScope(userScope)
         requirePaging(limit, offset)
         queries.selectRecentPlaybackHistory(userScope, mediaType.trim(), limit, offset)
@@ -50,7 +55,7 @@ object JdcrDBFeatMediaPlaybackHistory {
         userScope: String = JdcrMediaUserScope.LOCAL,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaPlaybackHistory>> = dbResult {
+    ): Result<List<JdcrDBMediaPlaybackHistory>> = store.result {
         requireMediaUuid(mediaUuid)
         requireScope(userScope)
         requirePaging(limit, offset)
@@ -63,7 +68,7 @@ object JdcrDBFeatMediaPlaybackHistory {
         userScope: String = JdcrMediaUserScope.LOCAL,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaPlaybackHistory>> = dbResult {
+    ): Result<List<JdcrDBMediaPlaybackHistory>> = store.result {
         requireScope(userScope)
         requirePaging(limit, offset)
         queries.selectActivePlaybackHistory(userScope, limit, offset)
@@ -71,7 +76,7 @@ object JdcrDBFeatMediaPlaybackHistory {
             .map { it.toModel() }
     }
 
-    fun count(userScope: String = JdcrMediaUserScope.LOCAL): Result<Long> = dbResult {
+    fun count(userScope: String = JdcrMediaUserScope.LOCAL): Result<Long> = store.result {
         requireScope(userScope)
         queries.countPlaybackHistory(userScope).executeAsOne()
     }
@@ -79,10 +84,10 @@ object JdcrDBFeatMediaPlaybackHistory {
     suspend fun softDelete(
         historyId: String,
         deletedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(historyId.isNotBlank()) { "historyId cannot be blank" }
         require(deletedAt >= 0L) { "deletedAt cannot be negative" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.softDeletePlaybackHistory(deletedAt, historyId)
         }
     }
@@ -90,10 +95,10 @@ object JdcrDBFeatMediaPlaybackHistory {
     suspend fun clear(
         userScope: String = JdcrMediaUserScope.LOCAL,
         deletedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireScope(userScope)
         require(deletedAt >= 0L) { "deletedAt cannot be negative" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.clearPlaybackHistory(deletedAt, userScope)
         }
     }
@@ -101,10 +106,10 @@ object JdcrDBFeatMediaPlaybackHistory {
     suspend fun deleteBefore(
         beforeTimestamp: Long,
         userScope: String = JdcrMediaUserScope.LOCAL,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireScope(userScope)
         require(beforeTimestamp >= 0L) { "beforeTimestamp cannot be negative" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deletePlaybackHistoryBefore(userScope, beforeTimestamp)
         }
     }

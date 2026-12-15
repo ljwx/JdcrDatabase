@@ -1,42 +1,47 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 
-object JdcrDBFeatMediaMetadata {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaMetadataQueries }
-
-    suspend fun upsertProfile(value: JdcrDBMediaMetadataProfile): Result<Unit> = dbResult {
-        validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertProfileInCurrentTransaction(value) }
+open class JdcrDBFeatMediaMetadata internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaMetadata(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaMetadata = this
     }
 
-    fun queryProfile(mediaUuid: String): Result<JdcrDBMediaMetadataProfile?> = dbResult {
+    private val queries get() = store.db.mediaMetadataQueries
+
+    suspend fun upsertProfile(value: JdcrDBMediaMetadataProfile): Result<Unit> = store.result {
+        validate(value)
+        store.withWriteTransaction { upsertProfileInCurrentTransaction(value) }
+    }
+
+    fun queryProfile(mediaUuid: String): Result<JdcrDBMediaMetadataProfile?> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectMetadataProfile(mediaUuid).executeAsOneOrNull()?.toModel()
     }
 
     fun queryProfiles(mediaUuids: Collection<String>): Result<Map<String, JdcrDBMediaMetadataProfile>> =
-        dbResult {
+        store.result {
             val ids = mediaUuids.distinct().onEach(::requireMediaUuid)
-            if (ids.isEmpty()) return@dbResult emptyMap()
+            if (ids.isEmpty()) return@result emptyMap()
             ids.chunked(QUERY_BATCH_SIZE)
                 .flatMap { queries.selectMetadataProfiles(it).executeAsList() }
                 .associate { it.media_uuid to it.toModel() }
         }
 
-    suspend fun deleteProfile(mediaUuid: String): Result<Unit> = dbResult {
+    suspend fun deleteProfile(mediaUuid: String): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteMetadataProfile(mediaUuid) }
+        store.withWriteTransaction { queries.deleteMetadataProfile(mediaUuid) }
     }
 
-    suspend fun upsertExtension(value: JdcrDBMediaMetadataExtension): Result<Unit> = dbResult {
+    suspend fun upsertExtension(value: JdcrDBMediaMetadataExtension): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertExtensionInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertExtensionInCurrentTransaction(value) }
     }
 
     fun queryExtension(mediaUuid: String, namespace: String): Result<JdcrDBMediaMetadataExtension?> =
-        dbResult {
+        store.result {
             requireMediaUuid(mediaUuid)
             require(namespace.isNotBlank()) { "namespace cannot be blank" }
             queries.selectMetadataExtension(mediaUuid, namespace.trim())
@@ -44,25 +49,25 @@ object JdcrDBFeatMediaMetadata {
                 ?.toModel()
         }
 
-    fun queryExtensions(mediaUuid: String): Result<List<JdcrDBMediaMetadataExtension>> = dbResult {
+    fun queryExtensions(mediaUuid: String): Result<List<JdcrDBMediaMetadataExtension>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectMetadataExtensions(mediaUuid).executeAsList().map { it.toModel() }
     }
 
-    suspend fun deleteExtension(mediaUuid: String, namespace: String): Result<Unit> = dbResult {
+    suspend fun deleteExtension(mediaUuid: String, namespace: String): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(namespace.isNotBlank()) { "namespace cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteMetadataExtension(mediaUuid, namespace.trim())
         }
     }
 
-    suspend fun upsertArtwork(value: JdcrDBMediaArtwork): Result<Unit> = dbResult {
+    suspend fun upsertArtwork(value: JdcrDBMediaArtwork): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertArtworkInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertArtworkInCurrentTransaction(value) }
     }
 
-    fun queryArtwork(mediaUuid: String): Result<List<JdcrDBMediaArtwork>> = dbResult {
+    fun queryArtwork(mediaUuid: String): Result<List<JdcrDBMediaArtwork>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectArtwork(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -70,30 +75,30 @@ object JdcrDBFeatMediaMetadata {
     suspend fun replaceArtwork(
         mediaUuid: String,
         values: Collection<JdcrDBMediaArtwork>,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(values.all { it.mediaUuid == mediaUuid }) { "artwork mediaUuid mismatch" }
         require(values.map { it.artworkId }.distinct().size == values.size) {
             "artworkId must be unique"
         }
         values.forEach(::validate)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteArtworkForMedia(mediaUuid)
             values.forEach(::upsertArtworkInCurrentTransaction)
         }
     }
 
-    suspend fun deleteArtwork(artworkId: String): Result<Unit> = dbResult {
+    suspend fun deleteArtwork(artworkId: String): Result<Unit> = store.result {
         require(artworkId.isNotBlank()) { "artworkId cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteArtwork(artworkId) }
+        store.withWriteTransaction { queries.deleteArtwork(artworkId) }
     }
 
-    suspend fun upsertCredit(value: JdcrDBMediaCredit): Result<Unit> = dbResult {
+    suspend fun upsertCredit(value: JdcrDBMediaCredit): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertCreditInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertCreditInCurrentTransaction(value) }
     }
 
-    fun queryCredits(mediaUuid: String): Result<List<JdcrDBMediaCredit>> = dbResult {
+    fun queryCredits(mediaUuid: String): Result<List<JdcrDBMediaCredit>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectCredits(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -101,30 +106,30 @@ object JdcrDBFeatMediaMetadata {
     suspend fun replaceCredits(
         mediaUuid: String,
         values: Collection<JdcrDBMediaCredit>,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(values.all { it.mediaUuid == mediaUuid }) { "credit mediaUuid mismatch" }
         require(values.map { it.creditId }.distinct().size == values.size) {
             "creditId must be unique"
         }
         values.forEach(::validate)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteCreditsForMedia(mediaUuid)
             values.forEach(::upsertCreditInCurrentTransaction)
         }
     }
 
-    suspend fun deleteCredit(creditId: String): Result<Unit> = dbResult {
+    suspend fun deleteCredit(creditId: String): Result<Unit> = store.result {
         require(creditId.isNotBlank()) { "creditId cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteCredit(creditId) }
+        store.withWriteTransaction { queries.deleteCredit(creditId) }
     }
 
-    suspend fun upsertFileStream(value: JdcrDBMediaFileStream): Result<Unit> = dbResult {
+    suspend fun upsertFileStream(value: JdcrDBMediaFileStream): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertFileStreamInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertFileStreamInCurrentTransaction(value) }
     }
 
-    fun queryFileStreams(mediaUuid: String): Result<List<JdcrDBMediaFileStream>> = dbResult {
+    fun queryFileStreams(mediaUuid: String): Result<List<JdcrDBMediaFileStream>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectFileStreams(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -132,14 +137,14 @@ object JdcrDBFeatMediaMetadata {
     suspend fun replaceFileStreams(
         mediaUuid: String,
         values: Collection<JdcrDBMediaFileStream>,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(values.all { it.mediaUuid == mediaUuid }) { "file stream mediaUuid mismatch" }
         require(values.map { it.streamIndex }.distinct().size == values.size) {
             "streamIndex must be unique for a media item"
         }
         values.forEach(::validate)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteFileStreams(mediaUuid)
             values.forEach(::upsertFileStreamInCurrentTransaction)
         }
@@ -447,5 +452,5 @@ object JdcrDBFeatMediaMetadata {
 
     private fun Boolean.asLong() = if (this) 1L else 0L
 
-    private const val QUERY_BATCH_SIZE = 400
+    private val QUERY_BATCH_SIZE = 400
 }

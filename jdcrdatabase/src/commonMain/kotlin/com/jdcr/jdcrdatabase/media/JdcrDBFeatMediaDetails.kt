@@ -1,33 +1,38 @@
 package com.jdcr.jdcrdatabase.media
 
 import com.jdcr.database.JdcrDatabase
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 
-object JdcrDBFeatMediaDetails {
+open class JdcrDBFeatMediaDetails internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaDetails(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaDetails = this
+    }
+
 
     fun query(
         mediaUuid: String,
         userScope: String = JdcrMediaUserScope.LOCAL,
-    ): Result<JdcrDBMediaDetails?> = dbResult {
+    ): Result<JdcrDBMediaDetails?> = store.result {
         requireMediaUuid(mediaUuid)
         requireScope(userScope)
-        val db = JdcrDatabaseHelper.db
+        val db = store.db
         db.transactionWithResult { queryInCurrentTransaction(mediaUuid, userScope, db) }
     }
 
     fun queryBasicBatch(
         mediaUuids: Collection<String>,
         userScope: String = JdcrMediaUserScope.LOCAL,
-    ): Result<Map<String, JdcrDBMediaBasicDetails>> = dbResult {
+    ): Result<Map<String, JdcrDBMediaBasicDetails>> = store.result {
         requireScope(userScope)
         val ids = mediaUuids.distinct().onEach(::requireMediaUuid)
-        if (ids.isEmpty()) return@dbResult emptyMap()
-        val db = JdcrDatabaseHelper.db
+        if (ids.isEmpty()) return@result emptyMap()
+        val db = store.db
         db.transactionWithResult {
-            val profiles = JdcrDBFeatMediaProfile.queryBatch(ids).getOrThrow()
-            val states = JdcrDBFeatMediaUserState.queryBatch(ids, userScope).getOrThrow()
-            val metadata = JdcrDBFeatMediaMetadata.queryProfiles(ids).getOrThrow()
+            val profiles = store.mediaProfile.profilesFor(ids)
+            val states = store.mediaUserState.statesFor(ids, userScope)
+            val metadata = store.mediaMetadata.queryProfiles(ids).getOrThrow()
             ids.associateWith { id ->
                 JdcrDBMediaBasicDetails(
                     fileProfile = profiles[id],
@@ -38,12 +43,12 @@ object JdcrDBFeatMediaDetails {
         }
     }
 
-    suspend fun upsert(bundle: JdcrDBMediaWriteBundle): Result<Unit> = dbResult {
+    suspend fun upsert(bundle: JdcrDBMediaWriteBundle): Result<Unit> = store.result {
         require(bundle.details.mediaUuid == bundle.media.uuid) {
             "details.mediaUuid must match media.uuid"
         }
-        JdcrDatabaseHelper.withWriteTransaction {
-            JdcrDBFeatMedia.upsertInCurrentTransaction(bundle.media)
+        store.withWriteTransaction {
+            store.media.upsertInCurrentTransaction(bundle.media)
             upsertDetailsInCurrentTransaction(
                 bundle.details,
                 bundle.replaceChildLists,
@@ -55,7 +60,7 @@ object JdcrDBFeatMediaDetails {
     internal fun queryInCurrentTransaction(
         mediaUuid: String,
         userScope: String,
-        db: JdcrDatabase = JdcrDatabaseHelper.db,
+        db: JdcrDatabase = store.db,
     ): JdcrDBMediaDetails? {
         if (db.mediaListQueries.selectByUuid(mediaUuid).executeAsOneOrNull() == null) return null
         val metadata = db.mediaMetadataQueries
@@ -96,7 +101,7 @@ object JdcrDBFeatMediaDetails {
         mediaUuids: List<String>,
         userScope: String,
         includeAllUserScopes: Boolean = false,
-        db: JdcrDatabase = JdcrDatabaseHelper.db,
+        db: JdcrDatabase = store.db,
     ): Map<String, JdcrDBMediaDetails> {
         if (mediaUuids.isEmpty()) return emptyMap()
         val ids = mediaUuids.distinct()
@@ -198,47 +203,47 @@ object JdcrDBFeatMediaDetails {
     ) {
         details.fileProfile?.let {
             require(it.mediaUuid == details.mediaUuid) { "file profile mediaUuid mismatch" }
-            JdcrDBFeatMediaProfile.upsertInCurrentTransaction(it)
+            store.mediaProfile.upsertInCurrentTransaction(it)
         }
         details.userState?.let {
             require(it.mediaUuid == details.mediaUuid) { "user state mediaUuid mismatch" }
-            JdcrDBFeatMediaUserState.upsertInCurrentTransaction(it)
+            store.mediaUserState.upsertInCurrentTransaction(it)
         }
         details.userStates
             .filterNot { it.userScope == details.userState?.userScope }
-            .forEach(JdcrDBFeatMediaUserState::upsertInCurrentTransaction)
+            .forEach(store.mediaUserState::upsertInCurrentTransaction)
         details.metadataProfile?.let {
             require(it.mediaUuid == details.mediaUuid) { "metadata profile mediaUuid mismatch" }
-            JdcrDBFeatMediaMetadata.upsertProfileInCurrentTransaction(it)
+            store.mediaMetadata.upsertProfileInCurrentTransaction(it)
         }
         validateChildMediaUuids(details)
         if (replaceChildLists) {
-            JdcrDBFeatMediaTag.deleteByMediaInCurrentTransaction(details.mediaUuid)
-            JdcrDBFeatMediaIdentity.deleteAllInCurrentTransaction(details.mediaUuid)
-            JdcrDBFeatMediaMetadata.deleteChildListsInCurrentTransaction(details.mediaUuid)
-            JdcrDBFeatMediaCollection.deleteItemsForMediaInCurrentTransaction(details.mediaUuid)
-            JdcrDBFeatMediaPlatform.deleteNonScopedDetailsForMediaInCurrentTransaction(details.mediaUuid)
+            store.mediaTag.deleteByMediaInCurrentTransaction(details.mediaUuid)
+            store.mediaIdentity.deleteAllInCurrentTransaction(details.mediaUuid)
+            store.mediaMetadata.deleteChildListsInCurrentTransaction(details.mediaUuid)
+            store.mediaCollection.deleteItemsForMediaInCurrentTransaction(details.mediaUuid)
+            store.mediaPlatform.deleteNonScopedDetailsForMediaInCurrentTransaction(details.mediaUuid)
             timelineMarkerScopesToReplace.forEach { ownerScope ->
-                JdcrDBFeatMediaPlatform.deleteTimelineMarkersForScopeInCurrentTransaction(
+                store.mediaPlatform.deleteTimelineMarkersForScopeInCurrentTransaction(
                     details.mediaUuid,
                     ownerScope,
                 )
             }
         }
-        details.tags.forEach(JdcrDBFeatMediaTag::upsertInCurrentTransaction)
-        details.externalIds.forEach(JdcrDBFeatMediaIdentity::upsertExternalIdInCurrentTransaction)
-        details.fingerprints.forEach(JdcrDBFeatMediaIdentity::upsertFingerprintInCurrentTransaction)
-        details.relations.forEach(JdcrDBFeatMediaIdentity::upsertRelationInCurrentTransaction)
-        details.extensions.forEach(JdcrDBFeatMediaMetadata::upsertExtensionInCurrentTransaction)
-        details.artwork.forEach(JdcrDBFeatMediaMetadata::upsertArtworkInCurrentTransaction)
-        details.credits.forEach(JdcrDBFeatMediaMetadata::upsertCreditInCurrentTransaction)
-        details.fileStreams.forEach(JdcrDBFeatMediaMetadata::upsertFileStreamInCurrentTransaction)
-        details.collections.forEach(JdcrDBFeatMediaCollection::upsertInCurrentTransaction)
-        details.collectionItems.forEach(JdcrDBFeatMediaCollection::upsertItemInCurrentTransaction)
-        details.renditions.forEach(JdcrDBFeatMediaPlatform::upsertRenditionInCurrentTransaction)
-        details.localizations.forEach(JdcrDBFeatMediaPlatform::upsertLocalizationInCurrentTransaction)
-        details.timelineMarkers.forEach(JdcrDBFeatMediaPlatform::upsertTimelineMarkerInCurrentTransaction)
-        details.syncStates.forEach(JdcrDBFeatMediaPlatform::upsertSyncStateInCurrentTransaction)
+        details.tags.forEach(store.mediaTag::upsertInCurrentTransaction)
+        details.externalIds.forEach(store.mediaIdentity::upsertExternalIdInCurrentTransaction)
+        details.fingerprints.forEach(store.mediaIdentity::upsertFingerprintInCurrentTransaction)
+        details.relations.forEach(store.mediaIdentity::upsertRelationInCurrentTransaction)
+        details.extensions.forEach(store.mediaMetadata::upsertExtensionInCurrentTransaction)
+        details.artwork.forEach(store.mediaMetadata::upsertArtworkInCurrentTransaction)
+        details.credits.forEach(store.mediaMetadata::upsertCreditInCurrentTransaction)
+        details.fileStreams.forEach(store.mediaMetadata::upsertFileStreamInCurrentTransaction)
+        details.collections.forEach(store.mediaCollection::upsertInCurrentTransaction)
+        details.collectionItems.forEach(store.mediaCollection::upsertItemInCurrentTransaction)
+        details.renditions.forEach(store.mediaPlatform::upsertRenditionInCurrentTransaction)
+        details.localizations.forEach(store.mediaPlatform::upsertLocalizationInCurrentTransaction)
+        details.timelineMarkers.forEach(store.mediaPlatform::upsertTimelineMarkerInCurrentTransaction)
+        details.syncStates.forEach(store.mediaPlatform::upsertSyncStateInCurrentTransaction)
     }
 
     private fun validateChildMediaUuids(details: JdcrDBMediaDetails) {
@@ -276,5 +281,5 @@ object JdcrDBFeatMediaDetails {
         require(details.syncStates.all { it.mediaUuid == mediaUuid }) { "sync state mediaUuid mismatch" }
     }
 
-    private const val MAX_BATCH_SIZE = 500
+    private val MAX_BATCH_SIZE = 500
 }

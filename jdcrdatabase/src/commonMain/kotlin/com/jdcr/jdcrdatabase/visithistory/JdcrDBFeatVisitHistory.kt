@@ -1,15 +1,20 @@
 package com.jdcr.jdcrdatabase.visithistory
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import com.jdcr.jdcrdatabase.nowMillis
 import tasksq.Visit_history
 
-object JdcrDBFeatVisitHistory {
-    private val queries by lazy { JdcrDatabaseHelper.db.visitHistoryQueries }
+open class JdcrDBFeatVisitHistory internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatVisitHistory(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatVisitHistory = this
+    }
 
-    suspend fun upsert(record: JdcrDBVisitHistory): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    private val queries get() = store.db.visitHistoryQueries
+
+    suspend fun upsert(record: JdcrDBVisitHistory): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.updateExisting(
                 record_key = record.recordKey,
                 visit_type = record.visitType,
@@ -91,7 +96,7 @@ object JdcrDBFeatVisitHistory {
         }
     }
 
-    fun queryRecent(limit: Long, offset: Long): Result<List<JdcrDBVisitHistory>> = dbResult {
+    fun queryRecent(limit: Long, offset: Long): Result<List<JdcrDBVisitHistory>> = store.result {
         queries.selectRecent(limit, offset).executeAsList().map(Visit_history::toModel)
     }
 
@@ -99,7 +104,7 @@ object JdcrDBFeatVisitHistory {
         visitType: String,
         limit: Long,
         offset: Long,
-    ): Result<List<JdcrDBVisitHistory>> = dbResult {
+    ): Result<List<JdcrDBVisitHistory>> = store.result {
         queries.selectByVisitType(visitType, limit, offset).executeAsList().map(Visit_history::toModel)
     }
 
@@ -108,7 +113,7 @@ object JdcrDBFeatVisitHistory {
         visitType: String = "",
         limit: Long,
         offset: Long,
-    ): Result<List<JdcrDBVisitHistory>> = dbResult {
+    ): Result<List<JdcrDBVisitHistory>> = store.result {
         queries.searchByTitle(visitType, keyword, limit, offset).executeAsList().map(Visit_history::toModel)
     }
 
@@ -116,22 +121,22 @@ object JdcrDBFeatVisitHistory {
         recordKey: String,
         additionalDurationMs: Long,
         endedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.markEnded(endedAt, additionalDurationMs, recordKey)
         }
     }
 
-    suspend fun clearByVisitType(visitType: String): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction { queries.clearByVisitType(visitType) }
+    suspend fun clearByVisitType(visitType: String): Result<Unit> = store.result {
+        store.withWriteTransaction { queries.clearByVisitType(visitType) }
     }
 
-    suspend fun clearAll(): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction { queries.clearAll() }
+    suspend fun clearAll(): Result<Unit> = store.result {
+        store.withWriteTransaction { queries.clearAll() }
     }
 
-    suspend fun prune(maxRecords: Long): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteRecordsOverLimit(maxRecords) }
+    suspend fun prune(maxRecords: Long): Result<Unit> = store.result {
+        store.withWriteTransaction { queries.deleteRecordsOverLimit(maxRecords) }
     }
 }
 

@@ -1,22 +1,24 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import com.jdcr.jdcrdatabase.exception.JdcrDBException
+import com.jdcr.jdcrdatabase.media.JdcrDBFeatMedia.RoundMode
+import com.jdcr.jdcrdatabase.media.JdcrDBFeatMedia.RoundPickResult
+import com.jdcr.jdcrdatabase.media.JdcrDBFeatMedia.ScanSyncResult
 import com.jdcr.jdcrdatabase.nowMillis
-import kotlin.concurrent.Volatile
 import tasksq.Media_list
 
-object JdcrDBFeatMedia {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaListQueries }
+open class JdcrDBFeatMedia internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMedia(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMedia = this
+    }
 
     enum class RoundMode {
         RESET_PLAY_COUNT,
         ACCUMULATE_TARGET
     }
-
-    @Volatile
-    private var roundMode = RoundMode.ACCUMULATE_TARGET
 
     data class RoundPickResult(
         val item: Media_list?,
@@ -33,13 +35,17 @@ object JdcrDBFeatMedia {
             get() = insertedCount + updatedCount
     }
 
+    private val queries get() = store.db.mediaListQueries
+
+    private val rounds = MediaRoundPicker(store)
+
     fun setRoundMode(mode: RoundMode) {
-        this.roundMode = mode
+        rounds.mode = mode
     }
 
     suspend fun upsert(payload: JdcrDBDataMedia): Result<Unit> {
-        return dbResult {
-            JdcrDatabaseHelper.withWriteTransaction {
+        return store.result {
+            store.withWriteTransaction {
                 upsertInCurrentTransaction(payload)
             }
         }
@@ -48,8 +54,8 @@ object JdcrDBFeatMedia {
     suspend fun upsertBatch(payloadList: List<JdcrDBDataMedia>): Result<Unit> {
         if (payloadList.isEmpty()) return Result.failure(JdcrDBException.DataEmpty)
         // 批量同步单事务提交：要么全成功，要么全回滚
-        return dbResult {
-            JdcrDatabaseHelper.withWriteTransaction {
+        return store.result {
+            store.withWriteTransaction {
                 payloadList.forEach(::upsertInCurrentTransaction)
             }
         }
@@ -146,8 +152,8 @@ object JdcrDBFeatMedia {
             collect_count = payload.collectCount,
             play_weight = payload.playWeight,
         )
-        JdcrDBFeatMediaProfile.upsertFromCoreInCurrentTransaction(payload.toFileProfile())
-        JdcrDBFeatMediaUserState.upsertFromCoreInCurrentTransaction(payload.toUserState())
+        store.mediaProfile.upsertFromCoreInCurrentTransaction(payload.toFileProfile())
+        store.mediaUserState.upsertFromCoreInCurrentTransaction(payload.toUserState())
     }
 
     /**
@@ -161,9 +167,9 @@ object JdcrDBFeatMedia {
     ): Result<ScanSyncResult> {
         if (payloadList.isEmpty()) return Result.success(ScanSyncResult(0, 0))
 
-        return dbResult {
+        return store.result {
             validateScannedFiles(payloadList)
-            JdcrDatabaseHelper.withWriteTransaction {
+            store.withWriteTransaction {
                 var insertedCount = 0
                 var updatedCount = 0
 
@@ -186,7 +192,7 @@ object JdcrDBFeatMedia {
                             updateTime = payload.scannedAt,
                             filePath = payload.filePath
                         )
-                        JdcrDBFeatMediaProfile.mergeScannedInCurrentTransaction(
+                        store.mediaProfile.mergeScannedInCurrentTransaction(
                             payload.copy(uuid = existingByPath.uuid).toFileProfile(),
                         )
                         updatedCount++
@@ -197,8 +203,8 @@ object JdcrDBFeatMedia {
                             "媒体 UUID ${payload.uuid} 已绑定其他路径: ${existingByUuid?.file_path}"
                         }
                         insertScannedFile(payload)
-                        JdcrDBFeatMediaProfile.mergeScannedInCurrentTransaction(payload.toFileProfile())
-                        JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(payload.uuid)
+                        store.mediaProfile.mergeScannedInCurrentTransaction(payload.toFileProfile())
+                        store.mediaUserState.syncFromLegacyInCurrentTransaction(payload.uuid)
                         insertedCount++
                     }
                 }
@@ -290,42 +296,76 @@ object JdcrDBFeatMedia {
         )
     }
 
-    fun queryValid(limit: Long, offset: Long): Result<List<Media_list>> = dbResult {
+    /** 在同一读事务里合并媒体、文件详情和指定用户的状态，不向调用方暴露 SQL 行。 */
+    fun find(uuid: String, userScope: String = JdcrMediaUserScope.LOCAL): Result<JdcrDBDataMedia?> =
+        store.result {
+            requireMediaUuid(uuid)
+            requireScope(userScope)
+            store.db.transactionWithResult {
+                loadModels(queries.selectByUuid(uuid).executeAsList(), userScope).singleOrNull()
+            }
+        }
+
+    fun page(
+        limit: Long,
+        offset: Long,
+        userScope: String = JdcrMediaUserScope.LOCAL,
+    ): Result<List<JdcrDBDataMedia>> = store.result {
+        requirePaging(limit, offset)
+        requireScope(userScope)
+        store.db.transactionWithResult {
+            loadModels(queries.selectAllValid(limit, offset).executeAsList(), userScope)
+        }
+    }
+
+    private fun loadModels(rows: List<Media_list>, scope: String): List<JdcrDBDataMedia> {
+        if (rows.isEmpty()) return emptyList()
+        val ids = rows.map { it.uuid }
+        val profiles = store.mediaProfile.profilesFor(ids)
+        val states = store.mediaUserState.statesFor(ids, scope)
+        return rows.map { row ->
+            val state = states[row.uuid] ?: if (scope == JdcrMediaUserScope.LOCAL) null
+                else JdcrDBMediaUserState(mediaUuid = row.uuid, userScope = scope)
+            row.toDataMedia(profiles[row.uuid], state)
+        }
+    }
+
+    fun queryValid(limit: Long, offset: Long): Result<List<Media_list>> = store.result {
         requirePaging(limit, offset)
         queries.selectAllValid(limit, offset).executeAsList()
     }
 
-    fun queryByUuid(uuid: String): Result<Media_list?> = dbResult {
+    fun queryByUuid(uuid: String): Result<Media_list?> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         queries.selectByUuid(uuid).executeAsOneOrNull()
     }
 
-    fun queryByPath(filePath: String): Result<Media_list?> = dbResult {
+    fun queryByPath(filePath: String): Result<Media_list?> = store.result {
         require(filePath.isNotBlank()) { "filePath 不能为空" }
         queries.selectByPath(filePath).executeAsOneOrNull()
     }
 
-    fun queryByMediaType(mediaType: String, limit: Long, offset: Long): Result<List<Media_list>> = dbResult {
+    fun queryByMediaType(mediaType: String, limit: Long, offset: Long): Result<List<Media_list>> = store.result {
         require(mediaType.isNotBlank()) { "mediaType 不能为空" }
         requirePaging(limit, offset)
         queries.selectByMediaType(mediaType, limit, offset).executeAsList()
     }
 
-    fun countValid(): Result<Long> = dbResult {
+    fun countValid(): Result<Long> = store.result {
         queries.countAllValid().executeAsOne()
     }
 
-    fun countByMediaType(mediaType: String): Result<Long> = dbResult {
+    fun countByMediaType(mediaType: String): Result<Long> = store.result {
         require(mediaType.isNotBlank()) { "mediaType 不能为空" }
         queries.countByMediaType(mediaType).executeAsOne()
     }
 
-    fun search(query: JdcrDBMediaSearchQuery): Result<JdcrDBMediaSearchResult> = dbResult {
+    fun search(query: JdcrDBMediaSearchQuery): Result<JdcrDBMediaSearchResult> = store.result {
         val keyword = query.keyword.trim()
         require(keyword.isNotEmpty()) { "keyword 不能为空" }
         require(query.field in JdcrMediaSearchField.all) { "不支持的搜索字段: ${query.field}" }
         requirePaging(query.limit, query.offset)
-        JdcrDatabaseHelper.db.transactionWithResult {
+        store.db.transactionWithResult {
             JdcrDBMediaSearchResult(
                 items = queries.searchMedia(
                     mediaType = query.mediaType.trim(),
@@ -373,10 +413,10 @@ object JdcrDBFeatMedia {
         fileName: String,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<JdcrDBMediaSearchResult> = dbResult {
+    ): Result<JdcrDBMediaSearchResult> = store.result {
         require(fileName.isNotBlank()) { "fileName 不能为空" }
         requirePaging(limit, offset)
-        JdcrDatabaseHelper.db.transactionWithResult {
+        store.db.transactionWithResult {
             JdcrDBMediaSearchResult(
                 items = queries.selectByFileName(fileName.trim(), limit, offset).executeAsList(),
                 total = queries.countByFileName(fileName.trim()).executeAsOne(),
@@ -388,10 +428,10 @@ object JdcrDBFeatMedia {
         sourceUrl: String,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<JdcrDBMediaSearchResult> = dbResult {
+    ): Result<JdcrDBMediaSearchResult> = store.result {
         require(sourceUrl.isNotBlank()) { "sourceUrl 不能为空" }
         requirePaging(limit, offset)
-        JdcrDatabaseHelper.db.transactionWithResult {
+        store.db.transactionWithResult {
             JdcrDBMediaSearchResult(
                 items = queries.selectBySourceUrl(sourceUrl.trim(), limit, offset).executeAsList(),
                 total = queries.countBySourceUrl(sourceUrl.trim()).executeAsOne(),
@@ -405,12 +445,12 @@ object JdcrDBFeatMedia {
         recursive: Boolean = true,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<JdcrDBMediaFolderResult> = dbResult {
+    ): Result<JdcrDBMediaFolderResult> = store.result {
         require(rootId.isNotBlank()) { "rootId 不能为空" }
         requirePaging(limit, offset)
         val path = relativePath.trim().trim('/')
         val recursiveValue = if (recursive) 1L else 0L
-        JdcrDatabaseHelper.db.transactionWithResult {
+        store.db.transactionWithResult {
             JdcrDBMediaFolderResult(
                 items = queries.selectMediaByFolder(rootId.trim(), recursiveValue, path, limit, offset)
                     .executeAsList(),
@@ -424,37 +464,37 @@ object JdcrDBFeatMedia {
 
 
     fun queryBySourceFrom(sourceFrom: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectBySourceFrom(sourceFrom, limit, offset).executeAsList()
         }
 
     fun queryByPrivacy(privacy: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectByPrivacy(privacy, limit, offset).executeAsList()
         }
 
     fun queryByMediaForm(mediaForm: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectByMediaForm(mediaForm, limit, offset).executeAsList()
         }
 
     fun queryByPlatform(platform: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectByPlatform(platform, limit, offset).executeAsList()
         }
 
     fun queryByPageHost(pageHost: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectByPageHost(pageHost, limit, offset).executeAsList()
         }
 
     fun queryByMinRating(minRating: Double, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectByMinRating(minRating, limit, offset).executeAsList()
         }
@@ -463,12 +503,12 @@ object JdcrDBFeatMedia {
         uuid: String,
         userRating: Double,
         ratedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         require(userRating in 0.0..10.0) { "评分必须在 0~10" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.updateRating(userRating, ratedAt, uuid)
-            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
+            store.mediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
@@ -476,12 +516,12 @@ object JdcrDBFeatMedia {
         uuid: String,
         privacy: String,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         require(privacy == JdcrMediaCatalog.Privacy.PUBLIC || privacy == JdcrMediaCatalog.Privacy.PRIVATE) {
             "privacy 仅支持 public/private"
         }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.updatePrivacy(privacy, updatedAt, uuid)
         }
     }
@@ -490,13 +530,13 @@ object JdcrDBFeatMedia {
         uuid: String,
         mediaForm: String,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         require(
             mediaForm.isEmpty() ||
                 JdcrMediaCatalog.MediaForm.all.any { it.key == mediaForm }
         ) { "未收录的 media_form: $mediaForm" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.updateMediaForm(mediaForm, updatedAt, uuid)
         }
     }
@@ -505,34 +545,34 @@ object JdcrDBFeatMedia {
         uuid: String,
         watchProgressMs: Long,
         playedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
         require(watchProgressMs >= 0L) { "watchProgressMs 不能为负数" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.updateWatchProgress(watchProgressMs, playedAt, uuid)
-            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
+            store.mediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
     suspend fun markFavorite(
         uuid: String,
         favoriteAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.markFavorite(favoriteAt, uuid)
-            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
+            store.mediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
     suspend fun clearFavorite(
         uuid: String,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.clearFavorite(updatedAt, uuid)
-            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
+            store.mediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
@@ -540,43 +580,43 @@ object JdcrDBFeatMedia {
         uuid: String,
         enabled: Boolean,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.setRecommendEnabled(if (enabled) 1L else 0L, updatedAt, uuid)
-            JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
+            store.mediaUserState.syncFromLegacyInCurrentTransaction(uuid)
         }
     }
 
-    fun queryFavorites(limit: Long, offset: Long): Result<List<Media_list>> = dbResult {
+    fun queryFavorites(limit: Long, offset: Long): Result<List<Media_list>> = store.result {
         requirePaging(limit, offset)
         queries.selectFavorites(limit, offset).executeAsList()
     }
 
-    fun queryUnfinished(limit: Long, offset: Long): Result<List<Media_list>> = dbResult {
+    fun queryUnfinished(limit: Long, offset: Long): Result<List<Media_list>> = store.result {
         requirePaging(limit, offset)
         queries.selectUnfinished(limit, offset).executeAsList()
     }
 
-    fun queryRecommendPool(limit: Long, offset: Long): Result<List<Media_list>> = dbResult {
+    fun queryRecommendPool(limit: Long, offset: Long): Result<List<Media_list>> = store.result {
         requirePaging(limit, offset)
         queries.selectRecommendPool(limit, offset).executeAsList()
     }
 
     fun queryBySeriesId(seriesId: String, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectBySeriesId(seriesId, limit, offset).executeAsList()
         }
 
     fun queryByMediaLevel(mediaLevel: Long, limit: Long, offset: Long): Result<List<Media_list>> =
-        dbResult {
+        store.result {
             requirePaging(limit, offset)
             queries.selectByMediaLevel(mediaLevel, limit, offset).executeAsList()
         }
 
 
-    fun queryRandomByRoundTarget(roundTarget: Long): Result<Media_list?> = dbResult {
+    fun queryRandomByRoundTarget(roundTarget: Long): Result<Media_list?> = store.result {
         queries.selectRandomByRoundTarget(roundTarget = roundTarget).executeAsOneOrNull()
     }
 
@@ -585,10 +625,10 @@ object JdcrDBFeatMedia {
         updateTime: Long = nowMillis()
     ): Result<Unit> {
         // 使用 SQL 原子自增，避免业务层先查后改导致并发覆盖
-        return dbResult {
-            JdcrDatabaseHelper.withWriteTransaction {
+        return store.result {
+            store.withWriteTransaction {
                 queries.updatePlayCount(updateTime = updateTime, uuid = uuid)
-                JdcrDBFeatMediaUserState.syncFromLegacyInCurrentTransaction(uuid)
+                store.mediaUserState.syncFromLegacyInCurrentTransaction(uuid)
             }
         }
     }
@@ -598,8 +638,8 @@ object JdcrDBFeatMedia {
         updateTime: Long = nowMillis()
     ): Result<Unit> {
         // 软删除仅改状态位，保留历史统计和可恢复能力
-        return dbResult {
-            JdcrDatabaseHelper.withWriteTransaction {
+        return store.result {
+            store.withWriteTransaction {
                 queries.updateStatus(status = 1, updateTime = updateTime, uuid = uuid)
             }
         }
@@ -608,26 +648,26 @@ object JdcrDBFeatMedia {
     suspend fun restore(
         uuid: String,
         updateTime: Long = nowMillis()
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.updateStatus(status = 0, updateTime = updateTime, uuid = uuid)
         }
     }
 
-    suspend fun hardDelete(uuid: String): Result<Unit> = dbResult {
+    suspend fun hardDelete(uuid: String): Result<Unit> = store.result {
         require(uuid.isNotBlank()) { "uuid 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             deleteDetailsInCurrentTransaction(uuid)
             queries.deleteByUuid(uuid)
         }
     }
 
-    suspend fun hardDeleteBatch(uuids: Collection<String>): Result<Int> = dbResult {
+    suspend fun hardDeleteBatch(uuids: Collection<String>): Result<Int> = store.result {
         val distinctUuids = uuids.distinct()
         require(distinctUuids.none(String::isBlank)) { "uuid 不能为空" }
-        if (distinctUuids.isEmpty()) return@dbResult 0
-        JdcrDatabaseHelper.withWriteTransaction {
+        if (distinctUuids.isEmpty()) return@result 0
+        store.withWriteTransaction {
             distinctUuids.forEach { uuid ->
                 deleteDetailsInCurrentTransaction(uuid)
                 queries.deleteByUuid(uuid)
@@ -636,65 +676,18 @@ object JdcrDBFeatMedia {
         }
     }
 
-    suspend fun pickRandomPlayable(roundTarget: Long): Result<RoundPickResult> {
-        if (roundTarget < 1L) {
-            return Result.failure(IllegalArgumentException("roundTarget 必须 >= 1"))
-        }
-        val modeSnapshot = roundMode
-        return dbResult {
-            JdcrDatabaseHelper.withWriteTransaction {
-                val firstPick = queries.selectRandomByRoundTarget(roundTarget).executeAsOneOrNull()
-                if (firstPick != null) {
-                    return@withWriteTransaction RoundPickResult(
-                        item = firstPick,
-                        usedRoundTarget = roundTarget,
-                        nextRoundTarget = roundTarget,
-                        strategyApplied = "use_current_round"
-                    )
-                }
-
-                when (modeSnapshot) {
-                    RoundMode.RESET_PLAY_COUNT -> {
-                        val now = nowMillis()
-                        // 当前轮次播完：重置所有有效媒体计数，重新从第一轮开始
-                        queries.resetPlayCountForAllValid(updateTime = now)
-                        val resetPick =
-                            queries.selectRandomByRoundTarget(roundTarget = 1L).executeAsOneOrNull()
-                        RoundPickResult(
-                            item = resetPick,
-                            usedRoundTarget = 1L,
-                            nextRoundTarget = 1L,
-                            strategyApplied = "reset_all_play_count"
-                        )
-                    }
-
-                    RoundMode.ACCUMULATE_TARGET -> {
-                        val nextRoundTarget = roundTarget + 1L
-                        val nextRoundPick =
-                            queries.selectRandomByRoundTarget(roundTarget = nextRoundTarget)
-                                .executeAsOneOrNull()
-                                ?: queries.selectRandomLeastPlayed().executeAsOneOrNull()
-                        RoundPickResult(
-                            item = nextRoundPick,
-                            usedRoundTarget = nextRoundTarget,
-                            nextRoundTarget = nextRoundTarget,
-                            strategyApplied = "increase_round_target"
-                        )
-                    }
-                }
-            }
-        }
-    }
+    suspend fun pickRandomPlayable(roundTarget: Long): Result<RoundPickResult> =
+        rounds.pick(roundTarget)
 
     internal fun deleteDetailsInCurrentTransaction(uuid: String) {
-        JdcrDatabaseHelper.db.mediaTagQueries.deleteByMedia(uuid)
-        JdcrDBFeatMediaPlaybackHistory.deleteForMediaInCurrentTransaction(uuid)
-        JdcrDBFeatMediaCollection.deleteItemsForMediaInCurrentTransaction(uuid)
-        JdcrDBFeatMediaPlatform.deleteAllForMediaInCurrentTransaction(uuid)
-        JdcrDBFeatMediaMetadata.deleteAllInCurrentTransaction(uuid)
-        JdcrDBFeatMediaIdentity.deleteAllInCurrentTransaction(uuid)
-        JdcrDBFeatMediaUserState.deleteAllInCurrentTransaction(uuid)
-        JdcrDBFeatMediaProfile.deleteInCurrentTransaction(uuid)
+        store.db.mediaTagQueries.deleteByMedia(uuid)
+        store.mediaPlaybackHistory.deleteForMediaInCurrentTransaction(uuid)
+        store.mediaCollection.deleteItemsForMediaInCurrentTransaction(uuid)
+        store.mediaPlatform.deleteAllForMediaInCurrentTransaction(uuid)
+        store.mediaMetadata.deleteAllInCurrentTransaction(uuid)
+        store.mediaIdentity.deleteAllInCurrentTransaction(uuid)
+        store.mediaUserState.deleteAllInCurrentTransaction(uuid)
+        store.mediaProfile.deleteInCurrentTransaction(uuid)
     }
 
 }

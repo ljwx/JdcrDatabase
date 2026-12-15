@@ -1,16 +1,21 @@
 package com.jdcr.jdcrdatabase.downloadhistory
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import com.jdcr.jdcrdatabase.nowMillis
 import tasksq.Download_history
 
-object JdcrDBFeatDownloadHistory {
-    private val queries by lazy { JdcrDatabaseHelper.db.downloadHistoryQueries }
+open class JdcrDBFeatDownloadHistory internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatDownloadHistory(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatDownloadHistory = this
+    }
 
-    suspend fun upsert(record: JdcrDBDownloadHistory): Result<Unit> = dbResult {
+    private val queries get() = store.db.downloadHistoryQueries
+
+    suspend fun upsert(record: JdcrDBDownloadHistory): Result<Unit> = store.result {
         val pageHost = record.pageHost.ifBlank { extractPageHost(record.pageUrl) }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.updateExisting(
                 source_url = record.sourceUrl,
                 download_id = record.downloadId,
@@ -149,36 +154,36 @@ object JdcrDBFeatDownloadHistory {
         }
     }
 
-    fun queryBySourceKey(sourceKey: String): Result<JdcrDBDownloadHistory?> = dbResult {
+    fun queryBySourceKey(sourceKey: String): Result<JdcrDBDownloadHistory?> = store.result {
         queries.selectBySourceKey(sourceKey).executeAsOneOrNull()?.toModel()
     }
 
-    fun queryByDownloadId(downloadId: String): Result<JdcrDBDownloadHistory?> = dbResult {
+    fun queryByDownloadId(downloadId: String): Result<JdcrDBDownloadHistory?> = store.result {
         queries.selectByDownloadId(downloadId).executeAsOneOrNull()?.toModel()
     }
 
-    fun queryUnfinished(): Result<List<JdcrDBDownloadHistory>> = dbResult {
+    fun queryUnfinished(): Result<List<JdcrDBDownloadHistory>> = store.result {
         queries.selectUnfinished().executeAsList().map(Download_history::toModel)
     }
 
-    fun queryByContent(platform: String, contentId: String): Result<JdcrDBDownloadHistory?> = dbResult {
+    fun queryByContent(platform: String, contentId: String): Result<JdcrDBDownloadHistory?> = store.result {
         queries.selectByContent(platform, contentId).executeAsOneOrNull()?.toModel()
     }
 
-    fun queryByPageUrl(pageUrl: String): Result<JdcrDBDownloadHistory?> = dbResult {
+    fun queryByPageUrl(pageUrl: String): Result<JdcrDBDownloadHistory?> = store.result {
         val normalized = pageUrl.trim()
-        if (normalized.isBlank()) return@dbResult null
+        if (normalized.isBlank()) return@result null
         queries.selectByPageUrl(normalized).executeAsOneOrNull()?.toModel()
             ?: queries.selectByPageUrl(normalized.trimEnd('/')).executeAsOneOrNull()?.toModel()
     }
 
-    fun queryByExactTitle(title: String): Result<JdcrDBDownloadHistory?> = dbResult {
+    fun queryByExactTitle(title: String): Result<JdcrDBDownloadHistory?> = store.result {
         val normalized = title.trim()
-        if (normalized.isBlank()) return@dbResult null
+        if (normalized.isBlank()) return@result null
         queries.selectByExactTitle(normalized).executeAsOneOrNull()?.toModel()
     }
 
-    fun queryRecent(limit: Long, offset: Long): Result<List<JdcrDBDownloadHistory>> = dbResult {
+    fun queryRecent(limit: Long, offset: Long): Result<List<JdcrDBDownloadHistory>> = store.result {
         queries.selectRecent(limit, offset).executeAsList().map(Download_history::toModel)
     }
 
@@ -186,7 +191,7 @@ object JdcrDBFeatDownloadHistory {
         pageHost: String,
         limit: Long,
         offset: Long,
-    ): Result<List<JdcrDBDownloadHistory>> = dbResult {
+    ): Result<List<JdcrDBDownloadHistory>> = store.result {
         queries.selectByPageHost(
             pageHost = pageHost.lowercase().trimEnd('.'),
             limit = limit,
@@ -198,7 +203,7 @@ object JdcrDBFeatDownloadHistory {
         downloadStatus: String,
         limit: Long,
         offset: Long,
-    ): Result<List<JdcrDBDownloadHistory>> = dbResult {
+    ): Result<List<JdcrDBDownloadHistory>> = store.result {
         queries.selectByDownloadStatus(downloadStatus, limit, offset)
             .executeAsList()
             .map(Download_history::toModel)
@@ -207,7 +212,7 @@ object JdcrDBFeatDownloadHistory {
     fun queryLocalAvailable(
         limit: Long,
         offset: Long,
-    ): Result<List<JdcrDBDownloadHistory>> = dbResult {
+    ): Result<List<JdcrDBDownloadHistory>> = store.result {
         queries.selectLocalAvailable(limit, offset)
             .executeAsList()
             .map(Download_history::toModel)
@@ -219,8 +224,8 @@ object JdcrDBFeatDownloadHistory {
         totalBytes: Long = 0,
         downloadStatus: String = "downloading",
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.updateDownloadProgress(
                 downloadStatus = downloadStatus,
                 downloadedBytes = downloadedBytes,
@@ -236,8 +241,8 @@ object JdcrDBFeatDownloadHistory {
         downloadedBytes: Long,
         totalBytes: Long = downloadedBytes,
         completedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.markDownloadCompleted(
                 downloadedBytes = downloadedBytes,
                 totalBytes = totalBytes,
@@ -253,8 +258,8 @@ object JdcrDBFeatDownloadHistory {
         errorCode: String = "",
         errorType: String = "",
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.markDownloadFailed(
                 errorMessage = errorMessage,
                 errorCode = errorCode,
@@ -268,8 +273,8 @@ object JdcrDBFeatDownloadHistory {
     suspend fun retryDownload(
         sourceKey: String,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.retryDownload(updatedAt = updatedAt, sourceKey = sourceKey)
         }
     }
@@ -277,8 +282,8 @@ object JdcrDBFeatDownloadHistory {
     suspend fun markLocalDeleted(
         sourceKey: String,
         deletedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.markLocalDeleted(deletedAt = deletedAt, sourceKey = sourceKey)
         }
     }
@@ -287,8 +292,8 @@ object JdcrDBFeatDownloadHistory {
         sourceKey: String,
         localUri: String,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.restoreLocalFile(
                 localUri = localUri,
                 updatedAt = updatedAt,
@@ -301,8 +306,8 @@ object JdcrDBFeatDownloadHistory {
         sourceKey: String,
         uploadStatus: String,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.updateUploadStatus(
                 uploadStatus = uploadStatus,
                 updatedAt = updatedAt,
@@ -316,8 +321,8 @@ object JdcrDBFeatDownloadHistory {
         serverId: String,
         remoteUrl: String,
         uploadedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
+    ): Result<Unit> = store.result {
+        store.withWriteTransaction {
             queries.markUploaded(serverId, remoteUrl, uploadedAt, sourceKey)
         }
     }

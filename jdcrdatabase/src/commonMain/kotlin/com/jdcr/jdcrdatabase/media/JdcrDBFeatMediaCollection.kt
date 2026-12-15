@@ -1,17 +1,22 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 
-object JdcrDBFeatMediaCollection {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaCollectionQueries }
-
-    suspend fun upsert(value: JdcrDBMediaCollection): Result<Unit> = dbResult {
-        validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertInCurrentTransaction(value) }
+open class JdcrDBFeatMediaCollection internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaCollection(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaCollection = this
     }
 
-    fun query(collectionId: String): Result<JdcrDBMediaCollection?> = dbResult {
+    private val queries get() = store.db.mediaCollectionQueries
+
+    suspend fun upsert(value: JdcrDBMediaCollection): Result<Unit> = store.result {
+        validate(value)
+        store.withWriteTransaction { upsertInCurrentTransaction(value) }
+    }
+
+    fun query(collectionId: String): Result<JdcrDBMediaCollection?> = store.result {
         require(collectionId.isNotBlank()) { "collectionId cannot be blank" }
         queries.selectCollection(collectionId).executeAsOneOrNull()?.toModel()
     }
@@ -21,34 +26,34 @@ object JdcrDBFeatMediaCollection {
         kind: String = "",
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaCollection>> = dbResult {
+    ): Result<List<JdcrDBMediaCollection>> = store.result {
         requirePaging(limit, offset)
         queries.selectCollections(ownerScope.trim(), kind.trim(), limit, offset)
             .executeAsList()
             .map { it.toModel() }
     }
 
-    fun queryForMedia(mediaUuid: String): Result<List<JdcrDBMediaCollection>> = dbResult {
+    fun queryForMedia(mediaUuid: String): Result<List<JdcrDBMediaCollection>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectCollectionsForMedia(mediaUuid).executeAsList().map { it.toModel() }
     }
 
-    suspend fun delete(collectionId: String): Result<Unit> = dbResult {
+    suspend fun delete(collectionId: String): Result<Unit> = store.result {
         require(collectionId.isNotBlank()) { "collectionId cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteCollection(collectionId) }
+        store.withWriteTransaction { queries.deleteCollection(collectionId) }
     }
 
-    suspend fun upsertItem(value: JdcrDBMediaCollectionItem): Result<Unit> = dbResult {
+    suspend fun upsertItem(value: JdcrDBMediaCollectionItem): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertItemInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertItemInCurrentTransaction(value) }
     }
 
-    fun queryItems(collectionId: String): Result<List<JdcrDBMediaCollectionItem>> = dbResult {
+    fun queryItems(collectionId: String): Result<List<JdcrDBMediaCollectionItem>> = store.result {
         require(collectionId.isNotBlank()) { "collectionId cannot be blank" }
         queries.selectCollectionItems(collectionId).executeAsList().map { it.toModel() }
     }
 
-    fun queryItemsForMedia(mediaUuid: String): Result<List<JdcrDBMediaCollectionItem>> = dbResult {
+    fun queryItemsForMedia(mediaUuid: String): Result<List<JdcrDBMediaCollectionItem>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectCollectionItemsForMedia(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -56,14 +61,14 @@ object JdcrDBFeatMediaCollection {
     suspend fun replaceItems(
         collectionId: String,
         values: Collection<JdcrDBMediaCollectionItem>,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(collectionId.isNotBlank()) { "collectionId cannot be blank" }
         require(values.all { it.collectionId == collectionId }) { "collectionId mismatch" }
         require(values.map { Triple(it.collectionId, it.mediaUuid, it.role) }.distinct().size == values.size) {
             "collection item key must be unique"
         }
         values.forEach(::validate)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteCollectionItems(collectionId)
             values.forEach(::upsertItemInCurrentTransaction)
         }
@@ -73,11 +78,11 @@ object JdcrDBFeatMediaCollection {
         collectionId: String,
         mediaUuid: String,
         role: String = "item",
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(collectionId.isNotBlank()) { "collectionId cannot be blank" }
         requireMediaUuid(mediaUuid)
         require(role.isNotBlank()) { "role cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteCollectionItem(collectionId, mediaUuid, role)
         }
     }

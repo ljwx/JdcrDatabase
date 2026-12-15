@@ -1,8 +1,8 @@
 package com.jdcr.jdcrdatabase.logcache
 
 import com.jdcr.database.JdcrDatabase
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import com.jdcr.jdcrdatabase.exception.JdcrDBException
 import com.jdcr.jdcrdatabase.nowMillis
 import kotlinx.coroutines.Dispatchers
@@ -10,19 +10,24 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import tasksq.Log_cache
 
-object JdcrDBFeatLog : IJdcrLogCache {
-    private val queries by lazy { JdcrDatabaseHelper.db.logCacheQueries }
+open class JdcrDBFeatLog internal constructor(private val store: JdcrStore) : IJdcrLogCache {
+    companion object : JdcrDBFeatLog(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatLog = this
+    }
 
-    suspend fun insert(payload: JdcrLogData): Result<Unit> = dbResult {
+    private val queries get() = store.db.logCacheQueries
+
+    suspend fun insert(payload: JdcrLogData): Result<Unit> = store.result {
         validateLog(payload)
-        JdcrDatabaseHelper.withWriteTransaction { insertInCurrentTransaction(payload) }
+        store.withWriteTransaction { insertInCurrentTransaction(payload) }
     }
 
     suspend fun insertBatch(payloadList: List<JdcrLogData>): Result<Unit> {
         if (payloadList.isEmpty()) return Result.failure(JdcrDBException.DataEmpty)
-        return dbResult {
+        return store.result {
             payloadList.forEach(::validateLog)
-            JdcrDatabaseHelper.withWriteTransaction {
+            store.withWriteTransaction {
                 payloadList.forEach(::insertInCurrentTransaction)
             }
         }
@@ -34,8 +39,8 @@ object JdcrDBFeatLog : IJdcrLogCache {
         limit: Long = DEFAULT_PAGE_SIZE,
         offset: Long = 0L,
     ): Result<JdcrDBLogPage> = withContext(Dispatchers.IO) {
-        dbResult {
-            val db = JdcrDatabaseHelper.db
+        store.result {
+            val db = store.db
             db.transactionWithResult {
                 queryPageInCurrentTransaction(db, filter, limit, offset)
             }
@@ -44,13 +49,13 @@ object JdcrDBFeatLog : IJdcrLogCache {
 
     suspend fun count(filter: JdcrDBLogFilter = JdcrDBLogFilter()): Result<Long> =
         withContext(Dispatchers.IO) {
-            dbResult { countInCurrentTransaction(JdcrDatabaseHelper.db, filter) }
+            store.result { countInCurrentTransaction(store.db, filter) }
         }
 
     fun queryRecent(
         limit: Long = DEFAULT_PAGE_SIZE,
         offset: Long = 0L,
-    ): Result<List<JdcrLogData>> = dbResult {
+    ): Result<List<JdcrLogData>> = store.result {
         requirePaging(limit, offset)
         queries.selectLogs(limit, offset).executeAsList().map { it.toJdcrLogData() }
     }
@@ -59,7 +64,7 @@ object JdcrDBFeatLog : IJdcrLogCache {
         feature: String,
         limit: Long = DEFAULT_PAGE_SIZE,
         offset: Long = 0L,
-    ): Result<List<JdcrLogData>> = dbResult {
+    ): Result<List<JdcrLogData>> = store.result {
         require(feature.isNotBlank()) { "feature cannot be blank" }
         requirePaging(limit, offset)
         queries.selectByFeature(feature.trim(), limit, offset)
@@ -71,7 +76,7 @@ object JdcrDBFeatLog : IJdcrLogCache {
         prefix: String,
         limit: Long = DEFAULT_PAGE_SIZE,
         offset: Long = 0L,
-    ): Result<List<JdcrLogData>> = dbResult {
+    ): Result<List<JdcrLogData>> = store.result {
         require(prefix.isNotBlank()) { "prefix cannot be blank" }
         requirePaging(limit, offset)
         queries.selectByPrefix(prefix.trim(), limit, offset)
@@ -83,7 +88,7 @@ object JdcrDBFeatLog : IJdcrLogCache {
         minLevel: Long,
         limit: Long = DEFAULT_PAGE_SIZE,
         offset: Long = 0L,
-    ): Result<List<JdcrLogData>> = dbResult {
+    ): Result<List<JdcrLogData>> = store.result {
         requirePaging(limit, offset)
         queries.selectByLevel(minLevel, limit, offset)
             .executeAsList()
@@ -94,49 +99,49 @@ object JdcrDBFeatLog : IJdcrLogCache {
         retainDays: Int,
         maxRows: Long,
         now: Long = nowMillis(),
-    ): Result<JdcrDBLogCleanupResult> = dbResult {
+    ): Result<JdcrDBLogCleanupResult> = store.result {
         require(retainDays > 0) { "retainDays must be greater than 0" }
         require(maxRows > 0L) { "maxRows must be greater than 0" }
         require(now >= 0L) { "now cannot be negative" }
         val cutoffTimestamp = (now - retainDays * MILLIS_PER_DAY).coerceAtLeast(0L)
-        JdcrDatabaseHelper.withWriteTransaction {
-            cleanupInCurrentTransaction(JdcrDatabaseHelper.db, cutoffTimestamp, maxRows)
+        store.withWriteTransaction {
+            cleanupInCurrentTransaction(store.db, cutoffTimestamp, maxRows)
         }
     }
 
-    suspend fun deleteBefore(timestamp: Long): Result<Long> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
-            deleteBeforeInCurrentTransaction(JdcrDatabaseHelper.db, timestamp)
+    suspend fun deleteBefore(timestamp: Long): Result<Long> = store.result {
+        store.withWriteTransaction {
+            deleteBeforeInCurrentTransaction(store.db, timestamp)
         }
     }
 
-    suspend fun prune(maxRows: Long): Result<Long> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
-            pruneInCurrentTransaction(JdcrDatabaseHelper.db, maxRows)
+    suspend fun prune(maxRows: Long): Result<Long> = store.result {
+        store.withWriteTransaction {
+            pruneInCurrentTransaction(store.db, maxRows)
         }
     }
 
-    suspend fun clearByTag(tag: String): Result<Long> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
-            clearByTagInCurrentTransaction(JdcrDatabaseHelper.db, tag)
+    suspend fun clearByTag(tag: String): Result<Long> = store.result {
+        store.withWriteTransaction {
+            clearByTagInCurrentTransaction(store.db, tag)
         }
     }
 
-    suspend fun clearByPrefix(prefix: String): Result<Long> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
-            clearByPrefixInCurrentTransaction(JdcrDatabaseHelper.db, prefix)
+    suspend fun clearByPrefix(prefix: String): Result<Long> = store.result {
+        store.withWriteTransaction {
+            clearByPrefixInCurrentTransaction(store.db, prefix)
         }
     }
 
-    suspend fun clearByFeature(feature: String): Result<Long> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
-            clearByFeatureInCurrentTransaction(JdcrDatabaseHelper.db, feature)
+    suspend fun clearByFeature(feature: String): Result<Long> = store.result {
+        store.withWriteTransaction {
+            clearByFeatureInCurrentTransaction(store.db, feature)
         }
     }
 
-    suspend fun clearAll(): Result<Long> = dbResult {
-        JdcrDatabaseHelper.withWriteTransaction {
-            val dbQueries = JdcrDatabaseHelper.db.logCacheQueries
+    suspend fun clearAll(): Result<Long> = store.result {
+        store.withWriteTransaction {
+            val dbQueries = store.db.logCacheQueries
             dbQueries.clearAll()
             dbQueries.selectChanges().executeAsOne()
         }
@@ -151,7 +156,7 @@ object JdcrDBFeatLog : IJdcrLogCache {
     /** Compatibility API. Prefer queryPage for large ranges. */
     override suspend fun read(startTs: Long, endTs: Long): Result<List<JdcrLogData>> =
         withContext(Dispatchers.IO) {
-            dbResult {
+            store.result {
                 requireTimeRange(startTs, endTs)
                 queries.selectByTimeRange(startTs, endTs)
                     .executeAsList()
@@ -165,7 +170,7 @@ object JdcrDBFeatLog : IJdcrLogCache {
         startTs: Long,
         endTs: Long,
     ): Result<List<JdcrLogData>> = withContext(Dispatchers.IO) {
-        dbResult {
+        store.result {
             require(tag.isNotBlank()) { "tag cannot be blank" }
             requireTimeRange(startTs, endTs)
             queries.selectByTagAndTimeRange(tag.trim(), startTs, endTs)
@@ -180,7 +185,7 @@ object JdcrDBFeatLog : IJdcrLogCache {
         startTs: Long,
         endTs: Long,
     ): Result<List<JdcrLogData>> = withContext(Dispatchers.IO) {
-        dbResult {
+        store.result {
             require(feat.isNotBlank()) { "feature cannot be blank" }
             requireTimeRange(startTs, endTs)
             queries.selectByFeatureAndTimeRange(feat.trim(), startTs, endTs)
@@ -389,7 +394,7 @@ object JdcrDBFeatLog : IJdcrLogCache {
         override fun toString(): String = stackTraceText
     }
 
-    private const val DEFAULT_PAGE_SIZE = 100L
-    private const val MAX_PAGE_SIZE = 1_000L
-    private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1_000L
+    private val DEFAULT_PAGE_SIZE = 100L
+    private val MAX_PAGE_SIZE = 1_000L
+    private val MILLIS_PER_DAY = 24L * 60L * 60L * 1_000L
 }

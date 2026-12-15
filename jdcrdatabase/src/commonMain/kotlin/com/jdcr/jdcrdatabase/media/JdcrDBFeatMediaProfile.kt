@@ -1,30 +1,38 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import com.jdcr.jdcrdatabase.nowMillis
 
-object JdcrDBFeatMediaProfile {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaProfileQueries }
-
-    suspend fun upsert(profile: JdcrDBMediaFileProfile): Result<Unit> = dbResult {
-        validate(profile)
-        JdcrDatabaseHelper.withWriteTransaction { upsertInCurrentTransaction(profile) }
+open class JdcrDBFeatMediaProfile internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaProfile(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaProfile = this
     }
 
-    fun query(mediaUuid: String): Result<JdcrDBMediaFileProfile?> = dbResult {
+    private val queries get() = store.db.mediaProfileQueries
+
+    suspend fun upsert(profile: JdcrDBMediaFileProfile): Result<Unit> = store.result {
+        validate(profile)
+        store.withWriteTransaction { upsertInCurrentTransaction(profile) }
+    }
+
+    fun query(mediaUuid: String): Result<JdcrDBMediaFileProfile?> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectFileProfile(mediaUuid).executeAsOneOrNull()?.toModel()
     }
 
     fun queryBatch(mediaUuids: Collection<String>): Result<Map<String, JdcrDBMediaFileProfile>> =
-        dbResult {
+        store.result {
             val ids = mediaUuids.normalizedMediaUuids()
-            if (ids.isEmpty()) return@dbResult emptyMap()
-            ids.chunked(QUERY_BATCH_SIZE)
-                .flatMap { queries.selectFileProfiles(it).executeAsList() }
-                .associate { it.media_uuid to it.toModel() }
+            if (ids.isEmpty()) return@result emptyMap()
+            profilesFor(ids)
         }
+
+    internal fun profilesFor(ids: List<String>) =
+        ids.chunked(QUERY_BATCH_SIZE)
+            .flatMap { queries.selectFileProfiles(it).executeAsList() }
+            .associate { it.media_uuid to it.toModel() }
 
     fun queryByFolder(
         rootId: String,
@@ -32,7 +40,7 @@ object JdcrDBFeatMediaProfile {
         recursive: Boolean = true,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaFileProfile>> = dbResult {
+    ): Result<List<JdcrDBMediaFileProfile>> = store.result {
         require(rootId.isNotBlank()) { "rootId cannot be blank" }
         requirePaging(limit, offset)
         val path = relativePath.trim().trim('/')
@@ -47,31 +55,31 @@ object JdcrDBFeatMediaProfile {
             .toList()
     }
 
-    fun queryBySourceKey(sourceKey: String): Result<List<JdcrDBMediaFileProfile>> = dbResult {
+    fun queryBySourceKey(sourceKey: String): Result<List<JdcrDBMediaFileProfile>> = store.result {
         require(sourceKey.isNotBlank()) { "sourceKey cannot be blank" }
         queries.selectFileProfilesBySourceKey(sourceKey.trim()).executeAsList().map { it.toModel() }
     }
 
-    fun queryByContentHash(contentHash: String): Result<List<JdcrDBMediaFileProfile>> = dbResult {
+    fun queryByContentHash(contentHash: String): Result<List<JdcrDBMediaFileProfile>> = store.result {
         require(contentHash.isNotBlank()) { "contentHash cannot be blank" }
         queries.selectFileProfilesByContentHash(contentHash.trim().lowercase())
             .executeAsList()
             .map { it.toModel() }
     }
 
-    fun queryByChecksum(checksumSha256: String): Result<List<JdcrDBMediaFileProfile>> = dbResult {
+    fun queryByChecksum(checksumSha256: String): Result<List<JdcrDBMediaFileProfile>> = store.result {
         require(checksumSha256.isNotBlank()) { "checksumSha256 cannot be blank" }
         queries.selectFileProfilesByChecksum(checksumSha256.trim().lowercase())
             .executeAsList()
             .map { it.toModel() }
     }
 
-    fun queryBySourceUrl(sourceUrl: String): Result<List<JdcrDBMediaFileProfile>> = dbResult {
+    fun queryBySourceUrl(sourceUrl: String): Result<List<JdcrDBMediaFileProfile>> = store.result {
         require(sourceUrl.isNotBlank()) { "sourceUrl cannot be blank" }
         queries.selectFileProfilesBySourceUrl(sourceUrl.trim()).executeAsList().map { it.toModel() }
     }
 
-    fun queryByIdentityName(identityName: String): Result<List<JdcrDBMediaFileProfile>> = dbResult {
+    fun queryByIdentityName(identityName: String): Result<List<JdcrDBMediaFileProfile>> = store.result {
         require(identityName.isNotBlank()) { "identityName cannot be blank" }
         queries.selectFileProfilesByIdentityName(identityName.trim()).executeAsList().map { it.toModel() }
     }
@@ -81,12 +89,12 @@ object JdcrDBFeatMediaProfile {
         identityName: String,
         identitySource: String = "manual",
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(identityName.isNotBlank()) { "identityName cannot be blank" }
         require(identitySource.isNotBlank()) { "identitySource cannot be blank" }
         require(updatedAt >= 0L) { "updatedAt cannot be negative" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             check(queries.selectFileProfile(mediaUuid).executeAsOneOrNull() != null) {
                 "file profile does not exist: $mediaUuid"
             }
@@ -97,17 +105,17 @@ object JdcrDBFeatMediaProfile {
     suspend fun clearIdentity(
         mediaUuid: String,
         updatedAt: Long = nowMillis(),
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(updatedAt >= 0L) { "updatedAt cannot be negative" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.updateFileIdentity("", "", updatedAt, mediaUuid)
         }
     }
 
-    suspend fun delete(mediaUuid: String): Result<Unit> = dbResult {
+    suspend fun delete(mediaUuid: String): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteFileProfile(mediaUuid) }
+        store.withWriteTransaction { queries.deleteFileProfile(mediaUuid) }
     }
 
     internal fun upsertInCurrentTransaction(profile: JdcrDBMediaFileProfile) {
@@ -233,5 +241,5 @@ object JdcrDBFeatMediaProfile {
 
     private fun Collection<String>.normalizedMediaUuids(): List<String> = distinct().onEach(::requireMediaUuid)
 
-    private const val QUERY_BATCH_SIZE = 400
+    private val QUERY_BATCH_SIZE = 400
 }

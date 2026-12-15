@@ -1,18 +1,23 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 
-object JdcrDBFeatMediaIdentity {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaIdentityQueries }
-
-    suspend fun upsertExternalId(value: JdcrDBMediaExternalId): Result<Unit> = dbResult {
-        val normalized = value.normalized()
-        validate(normalized)
-        JdcrDatabaseHelper.withWriteTransaction { upsertExternalIdInCurrentTransaction(normalized) }
+open class JdcrDBFeatMediaIdentity internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaIdentity(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaIdentity = this
     }
 
-    fun queryExternalIds(mediaUuid: String): Result<List<JdcrDBMediaExternalId>> = dbResult {
+    private val queries get() = store.db.mediaIdentityQueries
+
+    suspend fun upsertExternalId(value: JdcrDBMediaExternalId): Result<Unit> = store.result {
+        val normalized = value.normalized()
+        validate(normalized)
+        store.withWriteTransaction { upsertExternalIdInCurrentTransaction(normalized) }
+    }
+
+    fun queryExternalIds(mediaUuid: String): Result<List<JdcrDBMediaExternalId>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectExternalIds(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -21,7 +26,7 @@ object JdcrDBFeatMediaIdentity {
         provider: String,
         idType: String,
         externalId: String,
-    ): Result<List<JdcrDBMediaExternalId>> = dbResult {
+    ): Result<List<JdcrDBMediaExternalId>> = store.result {
         require(provider.isNotBlank() && idType.isNotBlank() && externalId.isNotBlank()) {
             "provider, idType and externalId cannot be blank"
         }
@@ -30,10 +35,10 @@ object JdcrDBFeatMediaIdentity {
             .map { it.toModel() }
     }
 
-    suspend fun deleteExternalId(value: JdcrDBMediaExternalId): Result<Unit> = dbResult {
+    suspend fun deleteExternalId(value: JdcrDBMediaExternalId): Result<Unit> = store.result {
         val normalized = value.normalized()
         validate(normalized)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteExternalId(
                 normalized.mediaUuid,
                 normalized.provider,
@@ -43,13 +48,13 @@ object JdcrDBFeatMediaIdentity {
         }
     }
 
-    suspend fun upsertFingerprint(value: JdcrDBMediaFingerprint): Result<Unit> = dbResult {
+    suspend fun upsertFingerprint(value: JdcrDBMediaFingerprint): Result<Unit> = store.result {
         val normalized = value.normalized()
         validate(normalized)
-        JdcrDatabaseHelper.withWriteTransaction { upsertFingerprintInCurrentTransaction(normalized) }
+        store.withWriteTransaction { upsertFingerprintInCurrentTransaction(normalized) }
     }
 
-    fun queryFingerprints(mediaUuid: String): Result<List<JdcrDBMediaFingerprint>> = dbResult {
+    fun queryFingerprints(mediaUuid: String): Result<List<JdcrDBMediaFingerprint>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectFingerprints(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -59,7 +64,7 @@ object JdcrDBFeatMediaIdentity {
         algorithm: String,
         algorithmVersion: String = "",
         fingerprintValue: String,
-    ): Result<List<JdcrDBMediaFingerprint>> = dbResult {
+    ): Result<List<JdcrDBMediaFingerprint>> = store.result {
         require(fingerprintType.isNotBlank() && algorithm.isNotBlank() && fingerprintValue.isNotBlank()) {
             "fingerprintType, algorithm and fingerprintValue cannot be blank"
         }
@@ -71,10 +76,10 @@ object JdcrDBFeatMediaIdentity {
         ).executeAsList().map { it.toModel() }
     }
 
-    suspend fun deleteFingerprint(value: JdcrDBMediaFingerprint): Result<Unit> = dbResult {
+    suspend fun deleteFingerprint(value: JdcrDBMediaFingerprint): Result<Unit> = store.result {
         val normalized = value.normalized()
         validate(normalized)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteFingerprint(
                 normalized.mediaUuid,
                 normalized.fingerprintType,
@@ -84,25 +89,25 @@ object JdcrDBFeatMediaIdentity {
         }
     }
 
-    suspend fun upsertRelation(value: JdcrDBMediaRelation): Result<Unit> = dbResult {
+    suspend fun upsertRelation(value: JdcrDBMediaRelation): Result<Unit> = store.result {
         val normalized = value.copy(
             relationType = value.relationType.normalizedKey(),
             source = value.source.trim(),
         )
         validate(normalized)
-        JdcrDatabaseHelper.withWriteTransaction { upsertRelationInCurrentTransaction(normalized) }
+        store.withWriteTransaction { upsertRelationInCurrentTransaction(normalized) }
     }
 
-    fun queryRelations(mediaUuid: String): Result<List<JdcrDBMediaRelation>> = dbResult {
+    fun queryRelations(mediaUuid: String): Result<List<JdcrDBMediaRelation>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectRelations(mediaUuid).executeAsList().map { it.toModel() }
     }
 
-    suspend fun deleteRelation(value: JdcrDBMediaRelation): Result<Unit> = dbResult {
+    suspend fun deleteRelation(value: JdcrDBMediaRelation): Result<Unit> = store.result {
         requireMediaUuid(value.sourceMediaUuid)
         requireMediaUuid(value.targetMediaUuid)
         require(value.relationType.isNotBlank()) { "relationType cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteRelation(
                 value.sourceMediaUuid,
                 value.targetMediaUuid,

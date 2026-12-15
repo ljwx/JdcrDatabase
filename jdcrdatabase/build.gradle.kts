@@ -30,6 +30,7 @@ kotlin {
             api(project(":media-contract"))
             api(libs.sqldelight.runtime)
             implementation(libs.coroutines.core)
+            implementation("org.jetbrains.kotlinx:atomicfu:0.32.1")
         }
         androidMain.dependencies {
             api(jdcr.jdcr.dev.base)

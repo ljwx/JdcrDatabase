@@ -1,12 +1,17 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import com.jdcr.jdcrdatabase.nowMillis
 import tasksq.Media_tag
 
-object JdcrDBFeatMediaTag {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaTagQueries }
+open class JdcrDBFeatMediaTag internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaTag(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaTag = this
+    }
+
+    private val queries get() = store.db.mediaTagQueries
 
     suspend fun addTag(
         mediaUuid: String,
@@ -14,7 +19,7 @@ object JdcrDBFeatMediaTag {
         tag: String,
         now: Long = nowMillis(),
         validateCatalog: Boolean = true,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(mediaUuid.isNotBlank()) { "mediaUuid 不能为空" }
         require(now >= 0L) { "now 不能为负数" }
         require(namespace.isNotBlank()) { "namespace 不能为空" }
@@ -24,7 +29,7 @@ object JdcrDBFeatMediaTag {
                 "未收录的标签: $namespace/$tag"
             }
         }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.insertIfAbsent(mediaUuid, namespace, tag, now, now)
         }
     }
@@ -33,13 +38,13 @@ object JdcrDBFeatMediaTag {
         mediaUuid: String,
         tags: List<JdcrDBMediaTag>,
         validateCatalog: Boolean = true,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(mediaUuid.isNotBlank()) { "mediaUuid 不能为空" }
         require(tags.all { it.mediaUuid == mediaUuid }) { "tag mediaUuid 不一致" }
         require(tags.all { it.createdAt >= 0L && it.updatedAt >= 0L }) {
             "tag 时间不能为负数"
         }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             tags.forEach { item ->
                 require(item.namespace.isNotBlank() && item.tag.isNotBlank()) {
                     "namespace/tag 不能为空"
@@ -64,11 +69,11 @@ object JdcrDBFeatMediaTag {
         mediaUuid: String,
         namespace: String,
         tag: String,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(mediaUuid.isNotBlank()) { "mediaUuid 不能为空" }
         require(namespace.isNotBlank()) { "namespace 不能为空" }
         require(tag.isNotBlank()) { "tag 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteByMediaAndTag(mediaUuid, namespace, tag)
         }
     }
@@ -79,7 +84,7 @@ object JdcrDBFeatMediaTag {
         tags: Collection<String>,
         now: Long = nowMillis(),
         validateCatalog: Boolean = true,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         require(mediaUuid.isNotBlank()) { "mediaUuid 不能为空" }
         require(namespace.isNotBlank()) { "namespace 不能为空" }
         require(now >= 0L) { "now 不能为负数" }
@@ -91,7 +96,7 @@ object JdcrDBFeatMediaTag {
                 }
             }
         }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteByMediaAndNamespace(mediaUuid, namespace)
             distinctTags.forEach { tag ->
                 queries.insertIfAbsent(mediaUuid, namespace, tag, now, now)
@@ -99,14 +104,14 @@ object JdcrDBFeatMediaTag {
         }
     }
 
-    suspend fun clearTags(mediaUuid: String): Result<Unit> = dbResult {
+    suspend fun clearTags(mediaUuid: String): Result<Unit> = store.result {
         require(mediaUuid.isNotBlank()) { "mediaUuid 不能为空" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteByMedia(mediaUuid)
         }
     }
 
-    fun queryByMedia(mediaUuid: String): Result<List<JdcrDBMediaTag>> = dbResult {
+    fun queryByMedia(mediaUuid: String): Result<List<JdcrDBMediaTag>> = store.result {
         require(mediaUuid.isNotBlank()) { "mediaUuid 不能为空" }
         queries.selectByMedia(mediaUuid).executeAsList().map(Media_tag::toModel)
     }
@@ -114,7 +119,7 @@ object JdcrDBFeatMediaTag {
     fun queryByMediaAndNamespace(
         mediaUuid: String,
         namespace: String,
-    ): Result<List<JdcrDBMediaTag>> = dbResult {
+    ): Result<List<JdcrDBMediaTag>> = store.result {
         require(mediaUuid.isNotBlank()) { "mediaUuid 不能为空" }
         require(namespace.isNotBlank()) { "namespace 不能为空" }
         queries.selectByMediaAndNamespace(mediaUuid, namespace)
@@ -127,7 +132,7 @@ object JdcrDBFeatMediaTag {
         tag: String,
         limit: Long,
         offset: Long,
-    ) = dbResult {
+    ) = store.result {
         require(namespace.isNotBlank()) { "namespace 不能为空" }
         require(tag.isNotBlank()) { "tag 不能为空" }
         requirePaging(limit, offset)
@@ -139,14 +144,14 @@ object JdcrDBFeatMediaTag {
         tag: String,
         limit: Long,
         offset: Long,
-    ): Result<List<String>> = dbResult {
+    ): Result<List<String>> = store.result {
         require(namespace.isNotBlank()) { "namespace 不能为空" }
         require(tag.isNotBlank()) { "tag 不能为空" }
         requirePaging(limit, offset)
         queries.selectMediaUuidByTag(namespace, tag, limit, offset).executeAsList()
     }
 
-    fun countByTag(namespace: String, tag: String): Result<Long> = dbResult {
+    fun countByTag(namespace: String, tag: String): Result<Long> = store.result {
         require(namespace.isNotBlank()) { "namespace 不能为空" }
         require(tag.isNotBlank()) { "tag 不能为空" }
         queries.countByTag(namespace, tag).executeAsOne()

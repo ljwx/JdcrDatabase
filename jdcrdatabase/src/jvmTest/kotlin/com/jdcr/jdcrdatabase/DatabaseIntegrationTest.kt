@@ -60,8 +60,8 @@ class DatabaseIntegrationTest {
         val key = "in-flight"
         visits.upsert(JdcrDBVisitHistory(key, key, "target", "title", 1, 2)).getOrThrow()
         val writer = launch {
-            JdcrDatabaseHelper.withWriteTransaction {
-                JdcrDatabaseHelper.db.visitHistoryQueries.clearByVisitType(key)
+            defaultStore.withWriteTransaction {
+                defaultStore.db.visitHistoryQueries.clearByVisitType(key)
                 cancel()
             }
         }
@@ -77,8 +77,8 @@ class DatabaseIntegrationTest {
         visits.upsert(JdcrDBVisitHistory(key, key, "target", "title", 1, 2)).getOrThrow()
         assertFailsWith<CancellationException> {
             dbResult {
-                JdcrDatabaseHelper.withWriteTransaction {
-                    JdcrDatabaseHelper.db.visitHistoryQueries.clearByVisitType(key)
+                defaultStore.withWriteTransaction {
+                    defaultStore.db.visitHistoryQueries.clearByVisitType(key)
                     throw CancellationException("stop")
                 }
             }

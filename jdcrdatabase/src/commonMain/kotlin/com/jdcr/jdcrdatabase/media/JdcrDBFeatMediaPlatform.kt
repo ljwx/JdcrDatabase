@@ -1,18 +1,24 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 
 /** Optional storage for clients that need libraries, alternate renditions, localization or sync data. */
-object JdcrDBFeatMediaPlatform {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaPlatformQueries }
 
-    suspend fun upsertLibrary(value: JdcrDBMediaLibrary): Result<Unit> = dbResult {
-        validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertLibraryInCurrentTransaction(value) }
+open class JdcrDBFeatMediaPlatform internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaPlatform(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaPlatform = this
     }
 
-    fun queryLibrary(libraryId: String): Result<JdcrDBMediaLibrary?> = dbResult {
+    private val queries get() = store.db.mediaPlatformQueries
+
+    suspend fun upsertLibrary(value: JdcrDBMediaLibrary): Result<Unit> = store.result {
+        validate(value)
+        store.withWriteTransaction { upsertLibraryInCurrentTransaction(value) }
+    }
+
+    fun queryLibrary(libraryId: String): Result<JdcrDBMediaLibrary?> = store.result {
         require(libraryId.isNotBlank()) { "libraryId cannot be blank" }
         queries.selectLibrary(libraryId).executeAsOneOrNull()?.toModel()
     }
@@ -20,43 +26,43 @@ object JdcrDBFeatMediaPlatform {
     fun queryLibraries(
         ownerScope: String = "",
         libraryType: String = "",
-    ): Result<List<JdcrDBMediaLibrary>> = dbResult {
+    ): Result<List<JdcrDBMediaLibrary>> = store.result {
         queries.selectLibraries(ownerScope.trim(), libraryType.trim())
             .executeAsList()
             .map { it.toModel() }
     }
 
-    suspend fun deleteLibrary(libraryId: String): Result<Unit> = dbResult {
+    suspend fun deleteLibrary(libraryId: String): Result<Unit> = store.result {
         require(libraryId.isNotBlank()) { "libraryId cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteLibrary(libraryId) }
+        store.withWriteTransaction { queries.deleteLibrary(libraryId) }
     }
 
-    suspend fun upsertRendition(value: JdcrDBMediaRendition): Result<Unit> = dbResult {
+    suspend fun upsertRendition(value: JdcrDBMediaRendition): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertRenditionInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertRenditionInCurrentTransaction(value) }
     }
 
-    fun queryRendition(renditionId: String): Result<JdcrDBMediaRendition?> = dbResult {
+    fun queryRendition(renditionId: String): Result<JdcrDBMediaRendition?> = store.result {
         require(renditionId.isNotBlank()) { "renditionId cannot be blank" }
         queries.selectRendition(renditionId).executeAsOneOrNull()?.toModel()
     }
 
-    fun queryRenditions(mediaUuid: String): Result<List<JdcrDBMediaRendition>> = dbResult {
+    fun queryRenditions(mediaUuid: String): Result<List<JdcrDBMediaRendition>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectRenditions(mediaUuid).executeAsList().map { it.toModel() }
     }
 
-    suspend fun deleteRendition(renditionId: String): Result<Unit> = dbResult {
+    suspend fun deleteRendition(renditionId: String): Result<Unit> = store.result {
         require(renditionId.isNotBlank()) { "renditionId cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteRendition(renditionId) }
+        store.withWriteTransaction { queries.deleteRendition(renditionId) }
     }
 
-    suspend fun upsertLocalization(value: JdcrDBMediaLocalization): Result<Unit> = dbResult {
+    suspend fun upsertLocalization(value: JdcrDBMediaLocalization): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertLocalizationInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertLocalizationInCurrentTransaction(value) }
     }
 
-    fun queryLocalizations(mediaUuid: String): Result<List<JdcrDBMediaLocalization>> = dbResult {
+    fun queryLocalizations(mediaUuid: String): Result<List<JdcrDBMediaLocalization>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectLocalizations(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -64,7 +70,7 @@ object JdcrDBFeatMediaPlatform {
     fun queryLocalization(
         mediaUuid: String,
         locale: String,
-    ): Result<JdcrDBMediaLocalization?> = dbResult {
+    ): Result<JdcrDBMediaLocalization?> = store.result {
         requireMediaUuid(mediaUuid)
         require(locale.isNotBlank()) { "locale cannot be blank" }
         queries.selectLocalizationForLocale(mediaUuid, locale.trim())
@@ -76,49 +82,49 @@ object JdcrDBFeatMediaPlatform {
         mediaUuid: String,
         locale: String,
         source: String = "",
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(locale.isNotBlank()) { "locale cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteLocalization(mediaUuid, locale.trim(), source.trim())
         }
     }
 
-    suspend fun upsertTimelineMarker(value: JdcrDBMediaTimelineMarker): Result<Unit> = dbResult {
+    suspend fun upsertTimelineMarker(value: JdcrDBMediaTimelineMarker): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertTimelineMarkerInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertTimelineMarkerInCurrentTransaction(value) }
     }
 
     fun queryTimelineMarkers(
         mediaUuid: String,
         ownerScope: String = "",
-    ): Result<List<JdcrDBMediaTimelineMarker>> = dbResult {
+    ): Result<List<JdcrDBMediaTimelineMarker>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectTimelineMarkers(mediaUuid, ownerScope.trim())
             .executeAsList()
             .map { it.toModel() }
     }
 
-    suspend fun deleteTimelineMarker(markerId: String): Result<Unit> = dbResult {
+    suspend fun deleteTimelineMarker(markerId: String): Result<Unit> = store.result {
         require(markerId.isNotBlank()) { "markerId cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteTimelineMarker(markerId) }
+        store.withWriteTransaction { queries.deleteTimelineMarker(markerId) }
     }
 
-    suspend fun upsertSyncState(value: JdcrDBMediaSyncState): Result<Unit> = dbResult {
+    suspend fun upsertSyncState(value: JdcrDBMediaSyncState): Result<Unit> = store.result {
         validate(value)
-        JdcrDatabaseHelper.withWriteTransaction { upsertSyncStateInCurrentTransaction(value) }
+        store.withWriteTransaction { upsertSyncStateInCurrentTransaction(value) }
     }
 
     fun querySyncState(
         mediaUuid: String,
         targetScope: String,
-    ): Result<JdcrDBMediaSyncState?> = dbResult {
+    ): Result<JdcrDBMediaSyncState?> = store.result {
         requireMediaUuid(mediaUuid)
         require(targetScope.isNotBlank()) { "targetScope cannot be blank" }
         queries.selectSyncState(mediaUuid, targetScope.trim()).executeAsOneOrNull()?.toModel()
     }
 
-    fun querySyncStates(mediaUuid: String): Result<List<JdcrDBMediaSyncState>> = dbResult {
+    fun querySyncStates(mediaUuid: String): Result<List<JdcrDBMediaSyncState>> = store.result {
         requireMediaUuid(mediaUuid)
         queries.selectSyncStates(mediaUuid).executeAsList().map { it.toModel() }
     }
@@ -127,7 +133,7 @@ object JdcrDBFeatMediaPlatform {
         targetScope: String,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaSyncState>> = dbResult {
+    ): Result<List<JdcrDBMediaSyncState>> = store.result {
         require(targetScope.isNotBlank()) { "targetScope cannot be blank" }
         requirePaging(limit, offset)
         queries.selectPendingSyncStates(targetScope.trim(), limit, offset)
@@ -135,10 +141,10 @@ object JdcrDBFeatMediaPlatform {
             .map { it.toModel() }
     }
 
-    suspend fun deleteSyncState(mediaUuid: String, targetScope: String): Result<Unit> = dbResult {
+    suspend fun deleteSyncState(mediaUuid: String, targetScope: String): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         require(targetScope.isNotBlank()) { "targetScope cannot be blank" }
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             queries.deleteSyncState(mediaUuid, targetScope.trim())
         }
     }

@@ -1,15 +1,21 @@
 package com.jdcr.jdcrdatabase.media
 
 import com.jdcr.database.JdcrDatabase
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Read-only snapshot API. It can be removed without changing media persistence behavior. */
-object JdcrDBFeatMediaSnapshot {
+
+open class JdcrDBFeatMediaSnapshot internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaSnapshot(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaSnapshot = this
+    }
+
 
     /**
      * Exports a consistent newline-delimited JSON snapshot without retaining all records in memory.
@@ -40,9 +46,9 @@ object JdcrDBFeatMediaSnapshot {
     suspend fun createManifest(
         userScope: String = JdcrMediaUserScope.LOCAL,
     ): Result<JdcrDBMediaSnapshotManifest> = withContext(Dispatchers.IO) {
-        dbResult {
+        store.result {
             requireScope(userScope)
-            val db = JdcrDatabaseHelper.db
+            val db = store.db
             db.transactionWithResult { createManifestInCurrentTransaction(db, userScope) }
         }
     }
@@ -53,10 +59,10 @@ object JdcrDBFeatMediaSnapshot {
         pageSize: Int = DEFAULT_PAGE_SIZE,
         userScope: String = JdcrMediaUserScope.LOCAL,
     ): Result<JdcrDBMediaPlaybackSnapshotPage> = withContext(Dispatchers.IO) {
-        dbResult {
+        store.result {
             validatePage(afterCursor, maxCursorInclusive, pageSize)
             requireScope(userScope)
-            val db = JdcrDatabaseHelper.db
+            val db = store.db
             db.transactionWithResult {
                 exportPlaybackHistoryPageInCurrentTransaction(
                     db,
@@ -75,10 +81,10 @@ object JdcrDBFeatMediaSnapshot {
         pageSize: Int = DEFAULT_PAGE_SIZE,
         userScope: String = JdcrMediaUserScope.LOCAL,
     ): Result<JdcrDBMediaSnapshotPage> = withContext(Dispatchers.IO) {
-        dbResult {
+        store.result {
             validatePage(afterCursor, maxCursorInclusive, pageSize)
             requireScope(userScope)
-            val db = JdcrDatabaseHelper.db
+            val db = store.db
             db.transactionWithResult {
                 exportMediaPageInCurrentTransaction(
                     db,
@@ -102,12 +108,12 @@ object JdcrDBFeatMediaSnapshot {
         pageSize: Int = DEFAULT_PAGE_SIZE,
         userScope: String = JdcrMediaUserScope.LOCAL,
     ): Result<JdcrDBMediaSnapshotManifest> = withContext(Dispatchers.IO) {
-        dbResult {
+        store.result {
             require(pageSize in 1..MAX_PAGE_SIZE) {
                 "pageSize must be between 1 and $MAX_PAGE_SIZE"
             }
             requireScope(userScope)
-            val db = JdcrDatabaseHelper.db
+            val db = store.db
             val context = coroutineContext
             db.transactionWithResult {
                 val manifest = createManifestInCurrentTransaction(db, userScope)
@@ -177,7 +183,7 @@ object JdcrDBFeatMediaSnapshot {
         ).executeAsList()
         val hasMore = rows.size > pageSize
         val pageRows = rows.take(pageSize)
-        val detailsByMedia = JdcrDBFeatMediaDetails.queryBatchInCurrentTransaction(
+        val detailsByMedia = store.mediaDetails.queryBatchInCurrentTransaction(
             mediaUuids = pageRows.map { it.uuid },
             userScope = userScope,
             includeAllUserScopes = false,
@@ -228,6 +234,6 @@ object JdcrDBFeatMediaSnapshot {
         require(pageSize in 1..MAX_PAGE_SIZE) { "pageSize must be between 1 and $MAX_PAGE_SIZE" }
     }
 
-    private const val DEFAULT_PAGE_SIZE = 50
-    private const val MAX_PAGE_SIZE = 500
+    private val DEFAULT_PAGE_SIZE = 50
+    private val MAX_PAGE_SIZE = 500
 }

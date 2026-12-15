@@ -1,25 +1,30 @@
 package com.jdcr.jdcrdatabase.media
 
-import com.jdcr.jdcrdatabase.JdcrDatabaseHelper
-import com.jdcr.jdcrdatabase.dbResult
+import com.jdcr.jdcrdatabase.JdcrStore
+import com.jdcr.jdcrdatabase.defaultStore
 import tasksq.Media_list
 
-object JdcrDBFeatMediaUserState {
-    private val queries by lazy { JdcrDatabaseHelper.db.mediaUserStateQueries }
+open class JdcrDBFeatMediaUserState internal constructor(private val store: JdcrStore) {
+    companion object : JdcrDBFeatMediaUserState(defaultStore) {
+        @kotlin.jvm.JvmField
+        val INSTANCE: JdcrDBFeatMediaUserState = this
+    }
 
-    suspend fun upsert(state: JdcrDBMediaUserState): Result<Unit> = dbResult {
+    private val queries get() = store.db.mediaUserStateQueries
+
+    suspend fun upsert(state: JdcrDBMediaUserState): Result<Unit> = store.result {
         validate(state)
-        JdcrDatabaseHelper.withWriteTransaction { upsertInCurrentTransaction(state) }
+        store.withWriteTransaction { upsertInCurrentTransaction(state) }
     }
 
     suspend fun patch(
         mediaUuid: String,
         userScope: String = JdcrMediaUserScope.LOCAL,
         patch: JdcrDBMediaUserStatePatch,
-    ): Result<JdcrDBMediaUserState> = dbResult {
+    ): Result<JdcrDBMediaUserState> = store.result {
         requireMediaUuid(mediaUuid)
         requireScope(userScope)
-        JdcrDatabaseHelper.withWriteTransaction {
+        store.withWriteTransaction {
             patchInCurrentTransaction(mediaUuid, userScope, patch)
         }
     }
@@ -63,7 +68,7 @@ object JdcrDBFeatMediaUserState {
     fun query(
         mediaUuid: String,
         userScope: String = JdcrMediaUserScope.LOCAL,
-    ): Result<JdcrDBMediaUserState?> = dbResult {
+    ): Result<JdcrDBMediaUserState?> = store.result {
         requireMediaUuid(mediaUuid)
         requireScope(userScope)
         queries.selectUserState(userScope, mediaUuid).executeAsOneOrNull()?.toModel()
@@ -72,20 +77,23 @@ object JdcrDBFeatMediaUserState {
     fun queryBatch(
         mediaUuids: Collection<String>,
         userScope: String = JdcrMediaUserScope.LOCAL,
-    ): Result<Map<String, JdcrDBMediaUserState>> = dbResult {
+    ): Result<Map<String, JdcrDBMediaUserState>> = store.result {
         requireScope(userScope)
         val ids = mediaUuids.distinct().onEach(::requireMediaUuid)
-        if (ids.isEmpty()) return@dbResult emptyMap()
+        if (ids.isEmpty()) return@result emptyMap()
+        statesFor(ids, userScope)
+    }
+
+    internal fun statesFor(ids: List<String>, userScope: String) =
         ids.chunked(QUERY_BATCH_SIZE)
             .flatMap { queries.selectUserStates(userScope, it).executeAsList() }
             .associate { it.media_uuid to it.toModel() }
-    }
 
     fun queryFavorites(
         userScope: String = JdcrMediaUserScope.LOCAL,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaUserState>> = dbResult {
+    ): Result<List<JdcrDBMediaUserState>> = store.result {
         requireScope(userScope)
         requirePaging(limit, offset)
         queries.selectFavoriteUserStates(userScope, limit, offset).executeAsList().map { it.toModel() }
@@ -95,7 +103,7 @@ object JdcrDBFeatMediaUserState {
         userScope: String = JdcrMediaUserScope.LOCAL,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaUserState>> = dbResult {
+    ): Result<List<JdcrDBMediaUserState>> = store.result {
         requireScope(userScope)
         requirePaging(limit, offset)
         queries.selectRecentUserStates(userScope, limit, offset).executeAsList().map { it.toModel() }
@@ -105,7 +113,7 @@ object JdcrDBFeatMediaUserState {
         userScope: String = JdcrMediaUserScope.LOCAL,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaUserState>> = dbResult {
+    ): Result<List<JdcrDBMediaUserState>> = store.result {
         requireScope(userScope)
         requirePaging(limit, offset)
         queries.selectUnfinishedUserStates(userScope, limit, offset).executeAsList().map { it.toModel() }
@@ -115,7 +123,7 @@ object JdcrDBFeatMediaUserState {
         userScope: String = JdcrMediaUserScope.LOCAL,
         limit: Long = 100L,
         offset: Long = 0L,
-    ): Result<List<JdcrDBMediaUserState>> = dbResult {
+    ): Result<List<JdcrDBMediaUserState>> = store.result {
         requireScope(userScope)
         requirePaging(limit, offset)
         queries.selectRatedUserStates(userScope, limit, offset).executeAsList().map { it.toModel() }
@@ -124,10 +132,10 @@ object JdcrDBFeatMediaUserState {
     suspend fun delete(
         mediaUuid: String,
         userScope: String = JdcrMediaUserScope.LOCAL,
-    ): Result<Unit> = dbResult {
+    ): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)
         requireScope(userScope)
-        JdcrDatabaseHelper.withWriteTransaction { queries.deleteUserState(userScope, mediaUuid) }
+        store.withWriteTransaction { queries.deleteUserState(userScope, mediaUuid) }
     }
 
     internal fun upsertInCurrentTransaction(
@@ -176,7 +184,7 @@ object JdcrDBFeatMediaUserState {
             updated_at = state.updatedAt,
         )
         if (mirrorLegacy && state.userScope == JdcrMediaUserScope.LOCAL) {
-            JdcrDatabaseHelper.db.mediaListQueries.updateLegacyUserState(
+            store.db.mediaListQueries.updateLegacyUserState(
                 userRating = state.userRating,
                 ratedAt = state.ratedAt,
                 favoriteAt = state.favoriteAt,
@@ -194,7 +202,7 @@ object JdcrDBFeatMediaUserState {
     }
 
     internal fun syncFromLegacyInCurrentTransaction(mediaUuid: String) {
-        val media = JdcrDatabaseHelper.db.mediaListQueries.selectByUuid(mediaUuid).executeAsOneOrNull()
+        val media = store.db.mediaListQueries.selectByUuid(mediaUuid).executeAsOneOrNull()
             ?: return
         val current = queries.selectUserState(JdcrMediaUserScope.LOCAL, mediaUuid)
             .executeAsOneOrNull()
@@ -229,7 +237,7 @@ object JdcrDBFeatMediaUserState {
     }
 
     private fun defaultStateFromMedia(mediaUuid: String, userScope: String): JdcrDBMediaUserState {
-        val media = JdcrDatabaseHelper.db.mediaListQueries.selectByUuid(mediaUuid).executeAsOneOrNull()
+        val media = store.db.mediaListQueries.selectByUuid(mediaUuid).executeAsOneOrNull()
             ?: error("media does not exist: $mediaUuid")
         return if (userScope == JdcrMediaUserScope.LOCAL) {
             media.toUserState(null)
@@ -279,5 +287,5 @@ object JdcrDBFeatMediaUserState {
 
     private fun Boolean.asLong() = if (this) 1L else 0L
 
-    private const val QUERY_BATCH_SIZE = 400
+    private val QUERY_BATCH_SIZE = 400
 }

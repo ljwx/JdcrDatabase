@@ -7,10 +7,10 @@ import com.jdcr.database.JdcrDatabase
 import com.jdcr.jdcrbase.app.JdcrAppUtils
 import com.jdcr.jdcrdatabase.util.JdcrDatabaseLog
 
-internal actual fun openDriver(): SqlDriver = AndroidSqliteDriver(
+internal actual fun openDriver(name: String): SqlDriver = AndroidSqliteDriver(
     schema = JdcrDatabase.Schema,
     context = JdcrAppUtils.getAppContext(),
-    name = DB_NAME,
+    name = name,
     callback = object : AndroidSqliteDriver.Callback(JdcrDatabase.Schema) {
         override fun onConfigure(db: SupportSQLiteDatabase) {
             super.onConfigure(db)
