@@ -1,34 +1,49 @@
 pluginManagement {
     repositories {
+        maven("https://maven.aliyun.com/repository/google") {
+            name = "AliyunGoogle"
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
+            }
+        }
         google {
-            content {
-                includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
-                includeGroupByRegex("androidx.*")
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
             }
         }
         mavenCentral()
         gradlePluginPortal()
     }
 }
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-}
+
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        maven("https://maven.aliyun.com/repository/google") {
+            name = "AliyunGoogle"
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
+            }
+        }
+        google {
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
+            }
+        }
         mavenCentral()
-        maven { url = uri("https://jitpack.io") }
+        maven("https://jitpack.io") { content { includeGroupAndSubgroups("com.github.ljwx") } }
     }
     versionCatalogs {
-        create("jdcr") {
-            from("com.github.ljwx:JdcrDependencies:1.1.10")
-        }
+        create("jdcr") { from("com.github.ljwx:JdcrDependencies:1.1.17") }
     }
 }
 
 rootProject.name = "JdcrDatabase"
-include(":app")
-include(":jdcrdatabase")
-include(":media-contract")
+include(":app", ":jdcrdatabase", ":media-contract")

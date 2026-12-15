@@ -1,3 +1,3 @@
 package com.jdcr.jdcrdatabase.media
 
-internal expect fun currentTimeMillis(): Long
+internal fun currentTimeMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

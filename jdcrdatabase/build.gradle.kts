@@ -1,63 +1,59 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    alias(jdcr.plugins.android.library)
-    alias(jdcr.plugins.kotlin.android)
-    alias(jdcr.plugins.sqldelight)
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.multiplatform.library)
+    alias(libs.plugins.sqldelight)
     `maven-publish`
 }
 
-android {
-    namespace = "com.jdcr.jdcrdatabase"
-    compileSdk = 35
-
-    defaultConfig {
+kotlin {
+    jvmToolchain(17)
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
+    android {
+        namespace = "com.jdcr.jdcrdatabase"
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 24
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
+        compilerOptions { jvmTarget = JvmTarget.JVM_11 }
     }
+    jvm()
+    iosArm64()
+    iosSimulatorArm64()
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+    applyDefaultHierarchyTemplate()
+    sourceSets {
+        val nonAndroidMain by creating { dependsOn(commonMain.get()) }
+        jvmMain { dependsOn(nonAndroidMain) }
+        iosMain { dependsOn(nonAndroidMain) }
+
+        commonMain.dependencies {
+            api(project(":media-contract"))
+            api(libs.sqldelight.runtime)
+            implementation(libs.coroutines.core)
         }
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
-    kotlinOptions {
-        jvmTarget = "11"
+        androidMain.dependencies {
+            api(jdcr.jdcr.dev.base)
+            implementation(libs.sqldelight.android)
+        }
+        jvmMain.dependencies { implementation(libs.sqldelight.jvm) }
+        iosMain.dependencies { implementation(libs.sqldelight.native) }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.junit)
+        }
     }
 }
 
 sqldelight {
-    database("JdcrDatabase") {
-        packageName = "com.jdcr.database"
+    databases {
+        register("JdcrDatabase") { packageName.set("com.jdcr.database") }
     }
 }
 
-dependencies {
-    api(project(":media-contract"))
-    api(jdcr.jdcr.dev.base)
-    implementation(jdcr.sqldelight.runtime)
-    implementation(libs.sqldelight.android.driver)
-    testImplementation(libs.junit)
-    testImplementation(libs.sqldelight.sqlite.driver)
+publishing.publications.withType<MavenPublication>().configureEach {
+    if (name == "android") artifactId = "database"
 }
 
-afterEvaluate {
-    publishing {
-        publications {
-            create<MavenPublication>("release") {
-                from(components["release"]) //release debug
-                groupId = project.group.toString()
-                artifactId = "database"
-                version = project.version.toString()
-            }
-        }
-    }
+tasks.withType<Test>().configureEach {
+    systemProperty("jdcr.database.path", ":memory:")
 }
