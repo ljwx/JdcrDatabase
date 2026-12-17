@@ -4,13 +4,83 @@ import com.jdcr.jdcrdatabase.media.JdcrDBDataMedia
 import com.jdcr.jdcrdatabase.media.JdcrDBMediaMetadataProfile
 import com.jdcr.jdcrdatabase.media.JdcrDBMediaUserStatePatch
 import com.jdcr.jdcrdatabase.media.JdcrDBFeatMedia.RoundMode
+import app.cash.sqldelight.db.SqlDriver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
 
 class StoreTest {
+    private fun failingClose(error: Throwable): JdcrStore {
+        val delegate = openDriver(":memory:")
+        val driver = object : SqlDriver by delegate {
+            override fun close() {
+                delegate.close()
+                throw error
+            }
+        }
+        return JdcrStore(lazyOf(driver))
+    }
+
+    @Test
+    fun closeFailureCanBeObservedWithoutThrowingOrRetrying() = runBlocking {
+        val failure = IllegalStateException("driver close")
+        val store = failingClose(failure)
+        assertSame(failure, store.closeAndAwait().exceptionOrNull())
+        assertSame(failure, store.closeAndAwait().exceptionOrNull())
+        assertTrue(store.media.page(1, 0).isFailure)
+        assertSame(failure, assertFailsWith<IllegalStateException> { failingClose(failure).close() })
+        assertTrue(JdcrStore(":memory:").closeAndAwait().isSuccess)
+    }
+
+    @Test
+    fun deferredCloseDoesNotReplaceWriteResult() = runBlocking {
+        val failure = IllegalStateException("driver close")
+        val store = failingClose(failure)
+        val result = store.result {
+            store.media.upsert(video).getOrThrow()
+            val waiter = async(start = CoroutineStart.UNDISPATCHED) { store.closeAndAwait() }
+            assertFalse(waiter.isCompleted)
+            assertTrue(store.media.find(video.uuid).isFailure)
+            waiter
+        }
+        assertSame(failure, result.getOrThrow().await().exceptionOrNull())
+    }
+
+    @Test
+    fun cancellingAWaiterDoesNotReopenTheStoreOrCancelClose() = runBlocking {
+        val store = JdcrStore(":memory:")
+        store.result {
+            val waiter = async(start = CoroutineStart.UNDISPATCHED) { store.closeAndAwait() }
+            waiter.cancel()
+            waiter.join()
+            assertTrue(waiter.isCancelled)
+            assertTrue(store.media.find(video.uuid).isFailure)
+        }.getOrThrow()
+        assertTrue(store.closeAndAwait().isSuccess)
+    }
+
+    @Test
+    fun deferredClosePreservesCancellationAndFatalErrorsEscape() = runBlocking {
+        val store = failingClose(IllegalStateException("driver close"))
+        assertFailsWith<CancellationException> {
+            store.result<Unit> {
+                store.close()
+                throw CancellationException("stop")
+            }
+        }
+        assertTrue(store.closeAndAwait().isFailure)
+        assertFailsWith<AssertionError> { failingClose(AssertionError()).closeAndAwait() }
+        Unit
+    }
+
     private val video = JdcrDBDataMedia(
         uuid = "shared", fileName = "film", filePath = "/film.mp4",
         fileSize = 1024, fileSuffix = "mp4", mimeType = "video/mp4",
