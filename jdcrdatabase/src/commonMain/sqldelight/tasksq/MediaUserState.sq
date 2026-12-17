@@ -53,6 +53,12 @@ SET user_rating = :user_rating,
     updated_at = :updated_at
 WHERE user_scope = :user_scope AND media_uuid = :media_uuid;
 
+resetPlayCountForValidMedia:
+UPDATE media_user_state
+SET play_count = 0, updated_at = :updateTime
+WHERE user_scope = :userScope
+  AND media_uuid IN (SELECT uuid FROM media_list WHERE status = 0);
+
 selectUserState:
 SELECT * FROM media_user_state
 WHERE user_scope = :userScope AND media_uuid = :mediaUuid;

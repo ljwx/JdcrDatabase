@@ -25,10 +25,13 @@ open class JdcrDBFeatMediaMetadata internal constructor(private val store: JdcrS
         store.result {
             val ids = mediaUuids.distinct().onEach(::requireMediaUuid)
             if (ids.isEmpty()) return@result emptyMap()
-            ids.chunked(QUERY_BATCH_SIZE)
-                .flatMap { queries.selectMetadataProfiles(it).executeAsList() }
-                .associate { it.media_uuid to it.toModel() }
+            profilesFor(ids)
         }
+
+    internal fun profilesFor(ids: List<String>) =
+        ids.chunked(QUERY_BATCH_SIZE)
+            .flatMap { queries.selectMetadataProfiles(it).executeAsList() }
+            .associate { it.media_uuid to it.toModel() }
 
     suspend fun deleteProfile(mediaUuid: String): Result<Unit> = store.result {
         requireMediaUuid(mediaUuid)

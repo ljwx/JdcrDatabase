@@ -1,6 +1,8 @@
 package com.jdcr.jdcrdatabase
 
 import com.jdcr.jdcrdatabase.media.JdcrDBDataMedia
+import com.jdcr.jdcrdatabase.media.JdcrDBMediaMetadataProfile
+import com.jdcr.jdcrdatabase.media.JdcrDBMediaUserStatePatch
 import com.jdcr.jdcrdatabase.media.JdcrDBFeatMedia.RoundMode
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -29,6 +31,44 @@ class StoreTest {
                 assertEquals("reset_all_play_count", a.media.pickRandomPlayable(1).getOrThrow().strategyApplied)
                 assertEquals("increase_round_target", b.media.pickRandomPlayable(1).getOrThrow().strategyApplied)
             }
+        }
+    }
+
+    @Test
+    fun acceptedBatchFinishesWhenStoreClosesDuringIdCollection() = runBlocking {
+        JdcrStore(":memory:").use { store ->
+            store.media.upsert(video).getOrThrow()
+            val metadata = JdcrDBMediaMetadataProfile(video.uuid, originalTitle = "original")
+            store.mediaMetadata.upsertProfile(metadata).getOrThrow()
+            val ids = object : AbstractCollection<String>() {
+                override val size = 1
+                override fun iterator(): Iterator<String> {
+                    store.close()
+                    return listOf(video.uuid).iterator()
+                }
+            }
+            val batch = store.mediaDetails.queryBasicBatch(ids).getOrThrow()
+            assertEquals(metadata, batch.getValue(video.uuid).metadataProfile)
+            assertTrue(store.mediaMetadata.queryProfiles(ids).isFailure)
+        }
+    }
+
+    @Test
+    fun resetRoundKeepsLocalCountsInSyncAndOtherScopesIntact() = runBlocking {
+        JdcrStore(":memory:").use { store ->
+            store.media.upsert(video).getOrThrow()
+            val inactive = video.copy(uuid = "hidden", filePath = "/hidden.mp4", status = 1)
+            store.media.upsert(inactive).getOrThrow()
+            store.mediaUserState.patch(video.uuid, "other", JdcrDBMediaUserStatePatch(playCount = 9)).getOrThrow()
+            store.media.setRoundMode(RoundMode.RESET_PLAY_COUNT)
+            store.media.pickRandomPlayable(1).getOrThrow()
+            val item = store.media.find(video.uuid).getOrThrow()
+            assertEquals(0L, item?.playCount)
+            assertEquals(video.favoriteAt, item?.favoriteAt)
+            assertEquals(9L, store.media.find(video.uuid, "other").getOrThrow()?.playCount)
+            assertEquals(1L, store.mediaUserState.query(inactive.uuid).getOrThrow()?.playCount)
+            store.mediaUserState.patch(video.uuid, patch = JdcrDBMediaUserStatePatch(favoriteAt = 42)).getOrThrow()
+            assertEquals(0L, store.media.queryByUuid(video.uuid).getOrThrow()?.play_count)
         }
     }
 

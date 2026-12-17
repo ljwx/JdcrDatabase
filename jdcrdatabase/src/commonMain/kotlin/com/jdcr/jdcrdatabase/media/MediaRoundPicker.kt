@@ -33,6 +33,10 @@ internal class MediaRoundPicker(private val store: JdcrStore) {
                         val now = nowMillis()
                         // 当前轮次播完：重置所有有效媒体计数，重新从第一轮开始
                         queries.resetPlayCountForAllValid(updateTime = now)
+                        store.db.mediaUserStateQueries.resetPlayCountForValidMedia(
+                            updateTime = now,
+                            userScope = JdcrMediaUserScope.LOCAL,
+                        )
                         val resetPick =
                             queries.selectRandomByRoundTarget(roundTarget = 1L).executeAsOneOrNull()
                         RoundPickResult(

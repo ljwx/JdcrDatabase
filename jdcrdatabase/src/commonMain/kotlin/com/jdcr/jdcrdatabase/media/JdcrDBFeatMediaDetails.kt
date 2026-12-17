@@ -32,7 +32,7 @@ open class JdcrDBFeatMediaDetails internal constructor(private val store: JdcrSt
         db.transactionWithResult {
             val profiles = store.mediaProfile.profilesFor(ids)
             val states = store.mediaUserState.statesFor(ids, userScope)
-            val metadata = store.mediaMetadata.queryProfiles(ids).getOrThrow()
+            val metadata = store.mediaMetadata.profilesFor(ids)
             ids.associateWith { id ->
                 JdcrDBMediaBasicDetails(
                     fileProfile = profiles[id],
