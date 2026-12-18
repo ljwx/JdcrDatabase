@@ -176,7 +176,7 @@ open class JdcrDBFeatLog internal constructor(private val store: JdcrStore) : IJ
             queries.selectByTagAndTimeRange(tag.trim(), startTs, endTs)
                 .executeAsList()
                 .map { it.toJdcrLogData() }
-        }.onFailure { reportLogFailure("日志读取失败:$tag", it) }
+        }.onFailure { reportLogFailure("按标签读取日志失败", it) }
     }
 
     /** Compatibility API. Prefer queryPage for large ranges. */
@@ -191,7 +191,7 @@ open class JdcrDBFeatLog internal constructor(private val store: JdcrStore) : IJ
             queries.selectByFeatureAndTimeRange(feat.trim(), startTs, endTs)
                 .executeAsList()
                 .map { it.toJdcrLogData() }
-        }.onFailure { reportLogFailure("日志读取失败:$feat", it) }
+        }.onFailure { reportLogFailure("按功能读取日志失败", it) }
     }
 
     override suspend fun removeOlder(latestTs: Long): Result<Unit> =

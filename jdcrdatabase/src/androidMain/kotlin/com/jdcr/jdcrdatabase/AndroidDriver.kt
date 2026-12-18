@@ -19,20 +19,20 @@ internal actual fun openDriver(name: String): SqlDriver = AndroidSqliteDriver(
 
         override fun onCreate(db: SupportSQLiteDatabase) {
             super.onCreate(db)
-            JdcrDatabaseLog.i("database created, schema=${JdcrDatabase.Schema.version}")
+            JdcrDatabaseLog.i("数据库已创建，版本 ${JdcrDatabase.Schema.version}")
             JdcrSchemaPatch.applyAndVerify(db)
         }
 
         override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            JdcrDatabaseLog.i("database upgrade $oldVersion -> $newVersion")
+            JdcrDatabaseLog.i("数据库开始升级 $oldVersion -> $newVersion")
             super.onUpgrade(db, oldVersion, newVersion)
             JdcrSchemaPatch.applyAndVerify(db)
-            JdcrDatabaseLog.i("database upgrade finished $oldVersion -> $newVersion")
+            JdcrDatabaseLog.i("数据库升级完成 $oldVersion -> $newVersion")
         }
 
         override fun onCorruption(db: SupportSQLiteDatabase) {
             JdcrDatabaseLog.e(
-                "database corrupted: ${db.path}. default handler may recreate empty db",
+                "数据库损坏，系统默认处理可能重建空库",
                 null,
             )
             super.onCorruption(db)
@@ -41,7 +41,7 @@ internal actual fun openDriver(name: String): SqlDriver = AndroidSqliteDriver(
         override fun onOpen(db: SupportSQLiteDatabase) {
             super.onOpen(db)
             JdcrSchemaPatch.applyAndVerifyIfNeeded(db)
-            // 关键步骤：WAL + NORMAL 在移动端可兼顾并发和落盘性能
+            // WAL 允许读写并发，NORMAL 在断电时可能丢失最近提交。
             db.query("PRAGMA journal_mode=WAL").use { /* no-op */ }
             db.execSQL("PRAGMA synchronous=NORMAL;")
         }
